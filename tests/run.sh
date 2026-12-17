@@ -405,16 +405,15 @@ rc=0
 PATH="$HOME/.local/bin:$PATH" timeout 600 nvim --headless "+Lazy! sync" +qa >"$out" 2>&1 || rc=$?
 status 0 "$rc" "nvim --headless +Lazy! sync"
 if [ -d "$HOME/.local/share/nvim/lazy/LazyVim" ]; then ok "LazyVim's plugins are installed"; else bad "no LazyVim plugin"; fi
-# The parser is built in a clean Neovim with only nvim-treesitter loaded: LazyVim installs its own
-# parsers at startup, and two installs of one parser collide. Everything that startup left (the
-# whole site folder, where nvim-treesitter also records what is installed) is cleared first.
+# The parser is built in a clean Neovim with only nvim-treesitter loaded, and its own data and
+# cache folders: LazyVim starts installing its parsers at startup and goes on in the background after
+# nvim quits, so sharing its folders makes two installs collide.
 if [ "$ts_ok" = 1 ]; then
-  rm -rf "$HOME/.cache/nvim" "$HOME/.local/share/nvim/site"
   rc=0
-  PATH="$HOME/.local/bin:$PATH" timeout 300 nvim --headless --clean \
-    --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
+  PATH="$HOME/.local/bin:$PATH" XDG_DATA_HOME="$work/ts-data" XDG_CACHE_HOME="$work/ts-cache" \
+    timeout 300 nvim --headless --clean --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
     -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
-  if [ -f "$HOME/.local/share/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
+  if [ -f "$work/ts-data/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
 else
   echo "note: no tree-sitter on this system, so no parser test"
 fi
