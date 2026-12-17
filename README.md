@@ -1,7 +1,8 @@
 # dotfiles
 
-One repo that sets up a machine the way I work: macOS laptops, and Ubuntu (24.04 or newer)
-for servers, GitHub Codespaces, DevPod and dev containers. Pick what you want from a
+One repo that sets up a machine the way I work: macOS laptops, and Ubuntu (tested on 24.04) for
+servers, GitHub Codespaces, DevPod and dev containers. Debian works too, with a warning that it is
+not tested. Pick what you want from a
 menu, or let it install a saved selection without asking anything.
 
 It is public on purpose. If you follow one of my courses, this gives you the same tools
@@ -66,7 +67,9 @@ project, use the personal settings above instead.
 - On macOS, Homebrew is always installed first.
 - In the menu, ticking an item ticks what it needs and unticking it unticks them again. The line under
   the list shows each item's dependencies.
-- Nothing is ever uninstalled, and a config you already have is never replaced.
+- Nothing is ever uninstalled. A config you already have is kept: `lazyvim` never touches an existing
+  `~/.config/nvim`, and `neovim-config` moves a plain folder aside as `~/.config/nvim.<timestamp>` and
+  leaves a git checkout alone.
 - Tools downloaded on Linux go to `~/.local`; the installer adds `~/.local/bin` to PATH in your
   shell profile, so open a new terminal after the first install.
 

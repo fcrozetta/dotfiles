@@ -71,9 +71,10 @@ Downloads and the user's files:
 - **No root for user tools:** unpack releases to `~/.local/opt/<name>-<version>` and link the command
   with `link_bin`, which puts it in `~/.local/bin` and adds one guarded PATH line to `~/.profile` and
   `~/.bashrc` (Linux) or `~/.zprofile` (macOS), once.
-- **Never move or replace a config the user already has,** not even when updating: it may be their own
-  work. Install a default config only where none exists. When a tool's own setup would move a git
-  checkout aside, warn and exit 3 before installing anything.
+- **Never lose a config the user already has,** not even when updating: it may be their own work.
+  Install a default config only where none exists. If a tool's own setup replaces a config, it must
+  keep the old one (for example `nvim-config-setup` moves it to `~/.config/nvim.<timestamp>`), and a
+  git checkout is left alone: warn and exit 3 before installing anything.
 - An item needs `requires=homebrew` only when it has no `brew`/`cask` line but its script uses
   Homebrew; with one, the dependency is added automatically.
 
