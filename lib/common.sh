@@ -30,10 +30,10 @@ is_interactive() {
   [ "${DOTFILES_INTERACTIVE:-0}" = 1 ]
 }
 
-# detect_interactive: print 1 when a person is at the terminal, else 0.
-# DOTFILES_UNATTENDED=1 forces 0.
+# detect_interactive: true when a person is at the terminal. DOTFILES_UNATTENDED=1 or CI forces false.
+# Call it directly, never inside $(...): there stdout is a pipe, so it would always be false.
 detect_interactive() {
-  if [ "${DOTFILES_UNATTENDED:-0}" != 1 ] && [ -z "${CI:-}" ] && [ -t 0 ] && [ -t 1 ]; then echo 1; else echo 0; fi
+  [ "${DOTFILES_UNATTENDED:-0}" != 1 ] && [ -z "${CI:-}" ] && [ -t 0 ] && [ -t 1 ]
 }
 
 # detect_os: prints macos, debian (Debian, Ubuntu and their derivatives), or unsupported:<id>.
