@@ -16,10 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:bookworm-slim", "ubuntu:24.04"]
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.image }}
+    container: ubuntu:24.04
     steps:
       - uses: actions/checkout@v4
       - name: test suite (bare image, as root)

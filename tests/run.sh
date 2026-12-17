@@ -1,7 +1,7 @@
 #!/bin/sh
-# Test suite. Runs as root inside a bare Debian or Ubuntu container:
+# Test suite. Runs as root inside a bare Ubuntu container:
 #
-#   docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim sh /src/tests/run.sh
+#   docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 sh /src/tests/run.sh
 #
 # It copies the repo to a scratch folder and runs the installer against the test items in
 # tests/items. tests/docker.sh runs it on every supported image. Needs network access.
@@ -40,7 +40,6 @@ has_re() {
   if grep -qE -- "$1" "$out"; then ok "$2"; else bad "$2 (expected a line matching: $1)"; fi
 }
 tab=$(printf '\t')
-case $(uname -m) in aarch64 | arm64) DOTFILES_TEST_ARCH=arm64 ;; *) DOTFILES_TEST_ARCH=amd64 ;; esac
 # status WANT GOT DESCRIPTION
 status() {
   if [ "$1" = "$2" ]; then ok "$3"; else bad "$3 (exit $2, expected $1)"; fi
@@ -64,13 +63,30 @@ has "these apt packages need root or sudo: tree" "says which packages need root"
 has "t-apt: skipped, see the warning above" "skips the item"
 if command -v tree >/dev/null; then bad "tree was installed without root"; else ok "nothing was installed"; fi
 
+echo "## Which systems are accepted (a fake /etc/os-release)"
+# os_is ID ID_LIKE: run list as if on that system
+os_is() {
+  printf 'ID=%s\nID_LIKE="%s"\n' "$1" "$2" >"$work/os-release"
+  rc=0
+  (cd "$repo" && DOTFILES_OS_RELEASE="$work/os-release" DOTFILES_ITEMS="$repo/tests/items" sh install.sh list) >"$out" 2>&1 || rc=$?
+}
+os_is linuxmint "ubuntu debian"
+status 0 "$rc" "an Ubuntu derivative (Linux Mint)"
+if grep -q "not tested" "$out"; then bad "warned about an Ubuntu derivative"; else ok "is accepted without a warning"; fi
+os_is debian ""
+status 0 "$rc" "Debian"
+has "this is Debian, which is not tested" "goes on with a warning"
+os_is alpine ""
+status 1 "$rc" "Alpine"
+has "unsupported system (alpine)" "is refused with a clear message"
+
 echo "## fzf: download, checksum, and curl on a bare image"
 if command -v curl >/dev/null; then echo "note: curl was already present"; fi
 # libs SCRIPT: run SCRIPT with the libraries loaded, as install.sh would
 libs() {
   (cd "$repo" && DOTFILES_ROOT="$repo" sh -c '
     . "$DOTFILES_ROOT/lib/common.sh"
-    DOTFILES_OS=debian; DOTFILES_ARCH=$(detect_arch); DOTFILES_RUN_DIR=$(mktemp -d)
+    DOTFILES_OS=ubuntu; DOTFILES_ARCH=$(detect_arch); DOTFILES_RUN_DIR=$(mktemp -d)
     export DOTFILES_ROOT DOTFILES_OS DOTFILES_ARCH DOTFILES_RUN_DIR
     '"$1")
 }
@@ -120,7 +136,7 @@ echo "## list"
 inst list
 status 0 "$rc" "list exits 0"
 has_re "^t-mac +macos +n/a +- " "an item for another OS is n/a"
-has_re "^t-always +debian +(-|installed)\\* " "an always item is marked"
+has_re "^t-always +ubuntu +(-|installed)\\* " "an always item is marked"
 has_re "^t-top +any +- +t-mid " "the REQUIRES column"
 
 echo "## Dependencies install first"
@@ -170,7 +186,7 @@ echo "## Dry run"
 inst --dry-run install t-dry
 status 0 "$rc" "dry run exits 0"
 has "would run: apt-get install bc" "shows the apt step"
-has "would run: tests/items/t-dry/install-debian.sh" "shows the script"
+has "would run: tests/items/t-dry/install-ubuntu.sh" "shows the script"
 if command -v bc >/dev/null || [ -f "$HOME/.t/t-dry" ]; then bad "dry run changed something"; else ok "nothing changed"; fi
 
 echo "## Unattended, not root, passwordless sudo (how Codespaces and dev containers run)"
@@ -237,7 +253,7 @@ pty() {
   cat >"$work/pty.sh" <<EOF
 DOTFILES_ROOT="$repo"; export DOTFILES_ROOT
 . "\$DOTFILES_ROOT/lib/common.sh"
-DOTFILES_OS=debian; DOTFILES_ARCH=\$(detect_arch); DOTFILES_INTERACTIVE=1
+DOTFILES_OS=ubuntu; DOTFILES_ARCH=\$(detect_arch); DOTFILES_INTERACTIVE=1
 export DOTFILES_OS DOTFILES_ARCH DOTFILES_INTERACTIVE
 rc=0
 $_pty_script >"$work/pty.out" || rc=\$?
@@ -296,7 +312,7 @@ for spec in "p-app|p-lib p-done" "p-lib|" "p-done|"; do
   printf 'description=Menu test %s\nrequires=%s\ncheck=[ -f "$HOME/.t/%s" ]\n' "$name" "${spec#*|}" "$name" \
     >"$work/menu-items/$name/item.conf"
   # shellcheck disable=SC2016
-  printf '#!/bin/sh\nexec sh "$DOTFILES_ROOT/tests/mark.sh"\n' >"$work/menu-items/$name/install-debian.sh"
+  printf '#!/bin/sh\nexec sh "$DOTFILES_ROOT/tests/mark.sh"\n' >"$work/menu-items/$name/install-ubuntu.sh"
 done
 printf 'check=true\n' >>"$work/menu-items/p-done/item.conf"
 : >"$work/menu.ts"
@@ -356,17 +372,8 @@ got=$(env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ic 'command -v nvim' 2>/dev/n
 if [ "$got" = "$HOME/.local/bin/nvim" ]; then ok "a new bash terminal finds nvim"; else bad "bash: $got"; fi
 got=$("$HOME/.local/bin/nvim" --version 2>&1 | head -1)
 if [ "$got" = "NVIM v0.13.0" ]; then ok "Neovim 0.13.0 runs"; else bad "nvim: $got"; fi
-# tree-sitter's arm64 build needs glibc 2.39, so on Debian 12 arm64 the item warns and goes on.
-glibc=$(getconf GNU_LIBC_VERSION | awk '{ split($2, v, "."); print v[1] * 100 + v[2] }')
-if [ "$DOTFILES_TEST_ARCH" = arm64 ] && [ "$glibc" -lt 239 ]; then
-  has "tree-sitter 0.27.3 does not run on this system" "tree-sitter is skipped with a warning where it cannot run"
-  if [ -e "$HOME/.local/bin/tree-sitter" ]; then bad "linked a tree-sitter that cannot run"; else ok "and is not linked"; fi
-  ts_ok=0
-else
-  got=$("$HOME/.local/bin/tree-sitter" --version 2>&1 || true)
-  case $got in *0.27.3*) ok "tree-sitter 0.27.3 runs" ;; *) bad "tree-sitter: $got" ;; esac
-  ts_ok=1
-fi
+got=$("$HOME/.local/bin/tree-sitter" --version 2>&1 || true)
+case $got in *0.27.3*) ok "tree-sitter 0.27.3 runs" ;; *) bad "tree-sitter: $got" ;; esac
 if command -v cc >/dev/null; then ok "a C compiler is installed"; else bad "no cc"; fi
 if [ -f "$HOME/.config/nvim/init.lua" ] && [ ! -e "$HOME/.config/nvim/.git" ]; then
   ok "LazyVim's starter is in place, without its git history"
@@ -408,15 +415,11 @@ if [ -d "$HOME/.local/share/nvim/lazy/LazyVim" ]; then ok "LazyVim's plugins are
 # The parser is built in a clean Neovim with only nvim-treesitter loaded, and its own data and
 # cache folders: LazyVim starts installing its parsers at startup and goes on in the background after
 # nvim quits, so sharing its folders makes two installs collide.
-if [ "$ts_ok" = 1 ]; then
-  rc=0
-  PATH="$HOME/.local/bin:$PATH" XDG_DATA_HOME="$work/ts-data" XDG_CACHE_HOME="$work/ts-cache" \
-    timeout 300 nvim --headless --clean --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
-    -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
-  if [ -f "$work/ts-data/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
-else
-  echo "note: no tree-sitter on this system, so no parser test"
-fi
+rc=0
+PATH="$HOME/.local/bin:$PATH" XDG_DATA_HOME="$work/ts-data" XDG_CACHE_HOME="$work/ts-cache" \
+  timeout 300 nvim --headless --clean --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
+  -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
+if [ -f "$work/ts-data/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
 echo "note: LazyVim start and parser took $(($(date +%s) - start)) s"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"

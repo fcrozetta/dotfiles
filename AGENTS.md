@@ -10,10 +10,10 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 - **POSIX `sh` only**, in `install.sh`, `lib/`, `items/` and `tests/`. Start scripts with `#!/bin/sh`
   and `set -eu`. Never use `[[ ]]`, `==` inside `[ ]`, arrays, `set -o pipefail`, `{a,b}`,
   `function`, `source`, `local` or `$'...'`.
-  - macOS `/bin/sh` is bash 3.2 and accepts all of those. Debian's `sh` (dash) rejects them, or
+  - macOS `/bin/sh` is bash 3.2 and accepts all of those. Ubuntu's `sh` (dash) rejects them, or
     in the case of `{a,b}` silently does the wrong thing. **A pass on macOS proves nothing.**
 - **Run `sh tests/docker.sh` after every change.** It runs `shellcheck -s sh` and the test suite
-  on Debian 12 and Ubuntu 24.04, native and amd64.
+  on Ubuntu 24.04, native and amd64.
 - **`set -e` is switched off inside a function called from `if`, `&&`, `||` or `!`.** The
   functions in `lib/` check each step themselves with `|| return`.
 - **`item.conf` is read with `awk`, never sourced.** It holds data only.
@@ -45,15 +45,15 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 | Key | Meaning |
 |---|---|
 | `description` | One line for the menu. No `,` or `\|`. |
-| `os` | Space-separated: `macos`, `debian` (Debian and Ubuntu). Empty means every OS. |
+| `os` | Space-separated: `macos`, `ubuntu` (Ubuntu and its derivatives; Debian runs as `ubuntu`, untested). Empty means every OS. |
 | `needs` | Space-separated machine needs. Today only `gui`. |
 | `requires` | Items to install first. List direct requirements only; the installer follows the chain. |
 | `always` | `yes`: installed on every run on its OS, never shown in menus. |
 | `brew`, `cask` | Homebrew formulae and casks (macOS). Tap formulae (`user/tap/name`) work. |
-| `apt` | Debian/Ubuntu packages. Installed only when missing, or always when updating. |
+| `apt` | Ubuntu packages. Installed only when missing, or always when updating. |
 | `check` | Shell command that exits 0 when the item is installed. Without it, the item's packages are checked. |
 
-Optional scripts: `install-macos.sh`, `install-debian.sh`. They run after the packages, get
+Optional scripts: `install-macos.sh`, `install-ubuntu.sh`. They run after the packages, get
 `DOTFILES_ROOT`, `DOTFILES_OS`, `DOTFILES_ARCH`, `DOTFILES_ITEM`, `DOTFILES_ITEM_DIR` and
 `DOTFILES_UPDATE` (`1` when the item is already installed and is being updated), and can source
 `"$DOTFILES_ROOT/lib/common.sh"`. To skip instead of fail, print a `warn` saying why, then exit 3.

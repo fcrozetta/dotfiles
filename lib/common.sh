@@ -36,20 +36,24 @@ detect_interactive() {
   [ "${DOTFILES_UNATTENDED:-0}" != 1 ] && [ -z "${CI:-}" ] && [ -t 0 ] && [ -t 1 ]
 }
 
-# detect_os: prints macos, debian (Debian, Ubuntu and their derivatives), or unsupported:<id>.
+# detect_os: prints macos, ubuntu (Ubuntu and its derivatives), debian-untested (Debian: it uses apt
+# like Ubuntu, but only Ubuntu is tested), or unsupported:<id>. DOTFILES_OS_RELEASE replaces
+# /etc/os-release, for tests.
 detect_os() {
   case "$(uname -s)" in
     Darwin) echo macos; return 0 ;;
     Linux) ;;
     *) echo "unsupported:$(uname -s)"; return 0 ;;
   esac
-  if [ -r /etc/os-release ]; then
-    _os_ids=$(awk -F= '$1 == "ID" || $1 == "ID_LIKE" { gsub(/"/, "", $2); print $2 }' /etc/os-release | tr '\n' ' ')
+  _os_file=${DOTFILES_OS_RELEASE:-/etc/os-release}
+  if [ -r "$_os_file" ]; then
+    _os_ids=$(awk -F= '$1 == "ID" || $1 == "ID_LIKE" { gsub(/"/, "", $2); print $2 }' "$_os_file" | tr '\n' ' ')
   else
     _os_ids=unknown
   fi
   case " $_os_ids " in
-    *" debian "* | *" ubuntu "*) echo debian ;;
+    *" ubuntu "*) echo ubuntu ;;
+    *" debian "*) echo debian-untested ;;
     *) echo "unsupported:${_os_ids%% *}" ;;
   esac
 }
@@ -93,7 +97,7 @@ apt_missing() {
   done
 }
 
-# apt_install PKG...: install the missing Debian/Ubuntu packages. With DOTFILES_UPDATE=1 it
+# apt_install PKG...: install the missing Ubuntu packages. With DOTFILES_UPDATE=1 it
 # installs all of them, which upgrades the installed ones.
 # Returns 3 when root is needed but not available, so the caller can skip instead of fail.
 apt_install() {
@@ -220,10 +224,10 @@ local_bin_on_path() {
 }
 DOTFILES_PATH_MARK="# dotfiles: ~/.local/bin holds the commands its items install"
 
-# ensure_curl: make sure curl exists. Bare Debian/Ubuntu images ship without it.
+# ensure_curl: make sure curl exists. Bare Ubuntu images ship without it.
 ensure_curl() {
   if have curl; then return 0; fi
-  if [ "${DOTFILES_OS:-}" = debian ]; then
+  if [ "${DOTFILES_OS:-}" = ubuntu ]; then
     apt_install curl ca-certificates || return $?
   fi
   have curl

@@ -8,7 +8,7 @@
 # On a machine without a clone:
 #   sh -c "$(curl -fsSL https://raw.githubusercontent.com/fcrozetta/dotfiles/main/install.sh)" - menu
 #
-# POSIX sh only, so the same file runs on macOS and on Debian/Ubuntu. See AGENTS.md.
+# POSIX sh only, so the same file runs on macOS and on Ubuntu. See AGENTS.md.
 set -eu
 
 DOTFILES_REPO=${DOTFILES_REPO:-fcrozetta/dotfiles}
@@ -99,7 +99,11 @@ main() {
   DOTFILES_ARCH=$(detect_arch)
   case $DOTFILES_OS in
     unsupported:*)
-      die "unsupported system (${DOTFILES_OS#unsupported:}). This installer supports macOS and Debian/Ubuntu. In a dev container, point devcontainer.json at a Debian or Ubuntu image."
+      die "unsupported system (${DOTFILES_OS#unsupported:}). This installer supports macOS and Ubuntu 24.04 or newer. In a dev container, point devcontainer.json at an Ubuntu image."
+      ;;
+    debian-untested)
+      warn "this is Debian, which is not tested (only Ubuntu is). It uses apt like Ubuntu, so the installer goes on."
+      DOTFILES_OS=ubuntu
       ;;
   esac
   DOTFILES_ITEMS=${DOTFILES_ITEMS:-$DOTFILES_ROOT/items}

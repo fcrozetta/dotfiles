@@ -1,6 +1,6 @@
 # dotfiles
 
-One repo that sets up a machine the way I work: macOS laptops, and Debian or Ubuntu
+One repo that sets up a machine the way I work: macOS laptops, and Ubuntu (24.04 or newer)
 for servers, GitHub Codespaces, DevPod and dev containers. Pick what you want from a
 menu, or let it install a saved selection without asking anything.
 
@@ -98,8 +98,8 @@ The full format is in [AGENTS.md](AGENTS.md#item-format).
 
 ## Tests
 
-`sh tests/docker.sh` runs shellcheck and the test suite on Debian 12 and Ubuntu 24.04
-(native and amd64), in Docker.
+`sh tests/docker.sh` runs shellcheck and the test suite on Ubuntu 24.04 (native and amd64),
+in Docker.
 
 ## License
 

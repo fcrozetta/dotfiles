@@ -1,4 +1,4 @@
-# Sourced by install-macos.sh and install-debian.sh: put LazyVim's starter config in place.
+# Sourced by install-macos.sh and install-ubuntu.sh: put LazyVim's starter config in place.
 # An existing config is never moved or replaced, not even in an update: it may be the user's own work.
 nvim_conf="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
 if [ -e "$nvim_conf" ] || [ -L "$nvim_conf" ]; then

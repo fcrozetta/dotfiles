@@ -1,5 +1,5 @@
 #!/bin/sh
-# LazyVim on Debian/Ubuntu: git (required), a C compiler and tree-sitter (both optional: without them
+# LazyVim on Ubuntu: git (required), a C compiler and tree-sitter (both optional: without them
 # Treesitter parsers do not build), then the starter config.
 set -eu
 . "$DOTFILES_ROOT/lib/common.sh"
@@ -35,8 +35,8 @@ if [ ! -x "$dest/tree-sitter" ]; then
   mkdir -p "$dest"
   mv "$tmp/tree-sitter" "$dest/tree-sitter"
 fi
-# tree-sitter's arm64 builds need glibc 2.39 (Debian 13, Ubuntu 24.04 and newer), so on Debian 12
-# arm64 it cannot run. Like the compiler, it is optional: LazyVim runs, parsers do not build.
+# tree-sitter's arm64 builds need glibc 2.39 (Ubuntu 24.04 has it; Debian 12 does not). Where it cannot
+# run, it is optional like the compiler: LazyVim runs, parsers do not build.
 if "$dest/tree-sitter" --version >/dev/null 2>&1; then
   link_bin "$dest/tree-sitter"
 else

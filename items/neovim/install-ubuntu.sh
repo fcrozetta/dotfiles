@@ -1,5 +1,5 @@
 #!/bin/sh
-# Neovim from the official release, because apt's is too old (Debian 12 has 0.7, Ubuntu 24.04 0.9).
+# Neovim from the official release, because apt's is too old (Ubuntu 24.04 has 0.9).
 # It goes to ~/.local/opt/nvim-<version>, linked as ~/.local/bin/nvim: no root needed.
 set -eu
 . "$DOTFILES_ROOT/lib/common.sh"

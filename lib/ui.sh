@@ -152,10 +152,10 @@ ui_fzf_path() {
     macos/arm64)
       _fp_plat=darwin_arm64
       _fp_sum=f081dc20c9f255b9ad1d4258f4b0cbb62a394783047202c0782f9c1497de1b0a ;;
-    debian/amd64)
+    ubuntu/amd64)
       _fp_plat=linux_amd64
       _fp_sum=7eb7b8db41cd3d996979cc816e79221613aa841ab895943b4156fca44177d4a5 ;;
-    debian/arm64)
+    ubuntu/arm64)
       _fp_plat=linux_arm64
       _fp_sum=1c392676742a34bbadbfd8d8b5223836016a6da9afdc35e6785e32d57d5e85b4 ;;
     *)

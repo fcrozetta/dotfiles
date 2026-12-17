@@ -107,7 +107,7 @@ item_installed() {
         _ii_found=1
       done
       ;;
-    debian)
+    ubuntu)
       for _ii_p in $(conf_get "$1" apt); do
         if [ -n "$(apt_missing "$_ii_p")" ]; then return 1; fi
         _ii_found=1
@@ -164,7 +164,7 @@ install_item() {
       # shellcheck disable=SC2086
       if [ -n "$_it_c" ]; then brew_install --cask $_it_c || return 1; fi
       ;;
-    debian)
+    ubuntu)
       _it_a=$(conf_get "$_it" apt)
       # shellcheck disable=SC2086
       if [ -n "$_it_a" ]; then apt_install $_it_a || return $?; fi
