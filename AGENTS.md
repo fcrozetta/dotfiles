@@ -1,0 +1,90 @@
+# Instructions for coding agents
+
+This repo is public. Anyone can read it, fork it and run it, and it is used in courses.
+
+## Hard rules
+
+- **Nothing private or employer-specific.** No work email addresses, company hostnames, cloud
+  profiles, tokens or internal URLs. Public tools (for example `gh` or `kubectl`) are fine as
+  opt-in items.
+- **POSIX `sh` only**, in `install.sh`, `lib/`, `items/` and `tests/`. Start scripts with `#!/bin/sh`
+  and `set -eu`. Never use `[[ ]]`, `==` inside `[ ]`, arrays, `set -o pipefail`, `{a,b}`,
+  `function`, `source`, `local` or `$'...'`.
+  - macOS `/bin/sh` is bash 3.2 and accepts all of those. Debian's `sh` (dash) rejects them, or
+    in the case of `{a,b}` silently does the wrong thing. **A pass on macOS proves nothing.**
+- **Run `sh tests/docker.sh` after every change.** It runs `shellcheck -s sh` and the test suite
+  on Debian 12 and Ubuntu 24.04, native and amd64.
+- **`set -e` is switched off inside a function called from `if`, `&&`, `||` or `!`.** The
+  functions in `lib/` check each step themselves with `|| return`.
+- **`item.conf` is read with `awk`, never sourced.** It holds data only.
+- **The unattended install never prompts.** Every widget in `lib/ui.sh` has a default for runs with
+  nobody at the terminal, or returns 3 (skip). Never read from the terminal directly; use the widgets.
+- **No uninstall feature.** Unticking an item only removes it from the selection.
+- **No binaries in the repo.** fzf (pinned, checksum-verified) is downloaded into `~/.cache/dotfiles/`.
+- **Commits use the owner's personal git identity, set in this clone's local config.** Check
+  `git config --local user.email` before committing; never fall back to a global identity.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `install.sh` | Entry point. Finds or downloads the repo, then dispatches commands. |
+| `lib/common.sh` | Logging, OS and arch detection, root/sudo, `apt_install`, `brew_install`, downloads. Item scripts source it. |
+| `lib/catalog.sh` | Reads `item.conf`, resolves dependencies, runs installs, `list`. |
+| `lib/ui.sh` | The widgets: messages, `ui_box`, `ui_table`, `ui_choose`, `ui_pick`, `ui_confirm`, `ui_input`, `ui_secret`. |
+| `lib/ui-helper.sh` | Runs inside fzf while `ui_pick` is open: live dependency ticking, preview. |
+| `lib/menu.sh` | The menus, built from the widgets: `menu`, `pick`, `configure`. |
+| `items/<name>/` | One folder per installable item. |
+| `selection.txt` | What the unattended install sets up. One name per line. |
+| `tests/` | `run.sh` (the suite, inside a container), `docker.sh` (runs it everywhere), test items. |
+
+## Item format
+
+`items/<name>/item.conf` holds `key=value` lines. Names use `a-z`, `0-9` and `-`.
+
+| Key | Meaning |
+|---|---|
+| `description` | One line for the menu. No `,` or `\|`. |
+| `os` | Space-separated: `macos`, `debian` (Debian and Ubuntu). Empty means every OS. |
+| `needs` | Space-separated machine needs. Today only `gui`. |
+| `requires` | Items to install first. List direct requirements only; the installer follows the chain. |
+| `always` | `yes`: installed on every run on its OS, never shown in menus. |
+| `brew`, `cask` | Homebrew formulae and casks (macOS). Tap formulae (`user/tap/name`) work. |
+| `apt` | Debian/Ubuntu packages. Installed only when missing, or always when updating. |
+| `check` | Shell command that exits 0 when the item is installed. Without it, the item's packages are checked. |
+
+Optional scripts: `install-macos.sh`, `install-debian.sh`. They run after the packages, get
+`DOTFILES_ROOT`, `DOTFILES_OS`, `DOTFILES_ARCH`, `DOTFILES_ITEM`, `DOTFILES_ITEM_DIR` and
+`DOTFILES_UPDATE` (`1` when the item is already installed and is being updated), and can source
+`"$DOTFILES_ROOT/lib/common.sh"`. To skip instead of fail, print a `warn` saying why, then exit 3.
+
+An item with a script must set `check=`: without it, nothing can tell that the item is installed, so
+every unattended run would run its script again.
+
+Item scripts can ask the user through the widgets, for example
+`email=$(ui_input "Your git email")`. With nobody at the terminal a widget returns its
+default; without one it returns 3, and `set -e` turns that into "skipped".
+
+Config collisions: when two items write the same file, install order decides. Items install
+dependencies first, so the more specific item runs last and wins. Revisit if collisions multiply.
+
+## Widgets (`lib/ui.sh`)
+
+- Messages: `ui_msg none|ok|info|warn|error TEXT`, `ui_title`, `ui_box LINE...`, `ui_table` (TSV on stdin).
+- Widgets: `ui_choose`, `ui_pick`, `ui_confirm`, `ui_input`, `ui_secret`. Each prints its answer on stdout
+  and draws on the terminal. Esc returns 3.
+- The look is gum's: purple headers (256-colour 99), pink cursor and ticks (212). It is set once, in `ui_fzf`.
+- fzf flags are version-sensitive. `UI_FZF_VERSION` is pinned; when you bump it, update the three
+  checksums and run the real-fzf tests in `tests/run.sh` (they type keys through `script`).
+- `ui_pick` finds lines by position for live ticking, so its search box stays off.
+- Gum 2.0.2 was dropped: its checkbox menu reports nothing until Enter, so it cannot tick dependencies live.
+
+## chezmoi: a standing rule
+
+chezmoi is deliberately not used. Tell the owner **when it is time to introduce it**, meaning when
+work starts on something that needs it, not when the topic merely comes up:
+
+- a config file needs more variants than one OS check can handle;
+- private values must be written into config files, for example from a password manager
+  (chezmoi templates can read several directly);
+- per-machine prompts, or answers that must be kept per machine.

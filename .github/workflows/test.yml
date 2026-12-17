@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck in POSIX sh mode
+        run: shellcheck -s sh install.sh lib/*.sh items/*/*.sh tests/*.sh tests/items/*/*.sh
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:bookworm-slim", "ubuntu:24.04"]
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: test suite (bare image, as root)
+        run: sh tests/run.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: list and dry run (the runner already has Homebrew)
+        run: |
+          sh install.sh list
+          sh install.sh --dry-run

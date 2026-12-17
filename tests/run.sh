@@ -1,0 +1,349 @@
+#!/bin/sh
+# Test suite. Runs as root inside a bare Debian or Ubuntu container:
+#
+#   docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim sh /src/tests/run.sh
+#
+# It copies the repo to a scratch folder and runs the installer against the test items in
+# tests/items. tests/docker.sh runs it on every supported image. Needs network access.
+set -eu
+
+src=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+work=$(mktemp -d)
+chmod 755 "$work"
+repo=$work/repo
+mkdir -p "$repo"
+cp -R "$src/." "$repo/"
+HOME=$work/home
+mkdir -p "$HOME"
+export HOME
+out=$work/out.txt
+pass=0
+fail=0
+
+ok() {
+  pass=$((pass + 1))
+  echo "ok    $*"
+}
+bad() {
+  fail=$((fail + 1))
+  echo "FAIL  $*"
+  echo "----- output -----"
+  cat "$out"
+  echo "------------------"
+}
+# has TEXT DESCRIPTION: the last output contains TEXT
+has() {
+  if grep -qF -- "$1" "$out"; then ok "$2"; else bad "$2 (expected: $1)"; fi
+}
+# has_re REGEX DESCRIPTION: the last output has a line matching REGEX (extended)
+has_re() {
+  if grep -qE -- "$1" "$out"; then ok "$2"; else bad "$2 (expected a line matching: $1)"; fi
+}
+tab=$(printf '\t')
+# status WANT GOT DESCRIPTION
+status() {
+  if [ "$1" = "$2" ]; then ok "$3"; else bad "$3 (exit $2, expected $1)"; fi
+}
+# inst ARG...: run the installer on the test items; output goes to $out, exit code to $rc
+inst() {
+  rc=0
+  (cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" sh install.sh "$@") >"$out" 2>&1 || rc=$?
+}
+order() { cat "$HOME/.t/order" 2>/dev/null | tr '\n' ',' || true; }
+
+# shellcheck source=/dev/null
+echo "# $(. /etc/os-release && echo "$PRETTY_NAME"), $(uname -m)"
+
+echo "## Unattended, not root, no sudo"
+useradd -m tester
+rc=0
+su tester -s /bin/sh -c "cd '$repo' && DOTFILES_ITEMS='$repo/tests/items' sh install.sh install t-apt" >"$out" 2>&1 || rc=$?
+status 0 "$rc" "a skipped item is not a failure"
+has "these apt packages need root or sudo: tree" "says which packages need root"
+has "t-apt: skipped, see the warning above" "skips the item"
+if command -v tree >/dev/null; then bad "tree was installed without root"; else ok "nothing was installed"; fi
+
+echo "## fzf: download, checksum, and curl on a bare image"
+if command -v curl >/dev/null; then echo "note: curl was already present"; fi
+# libs SCRIPT: run SCRIPT with the libraries loaded, as install.sh would
+libs() {
+  (cd "$repo" && DOTFILES_ROOT="$repo" sh -c '
+    . "$DOTFILES_ROOT/lib/common.sh"
+    DOTFILES_OS=debian; DOTFILES_ARCH=$(detect_arch); DOTFILES_RUN_DIR=$(mktemp -d)
+    export DOTFILES_ROOT DOTFILES_OS DOTFILES_ARCH DOTFILES_RUN_DIR
+    '"$1")
+}
+rc=0
+fzf=$(libs ui_fzf_path 2>"$out") || rc=$?
+status 0 "$rc" "ui_fzf_path succeeds"
+if [ -n "$fzf" ] && "$fzf" --version 2>&1 | grep -q '^0.76.0'; then ok "fzf 0.76.0 runs"; else bad "fzf does not run: $fzf"; fi
+case $fzf in "$HOME/.cache/dotfiles/"*) ok "fzf lives in the cache, outside the repo" ;; *) bad "fzf path: $fzf" ;; esac
+if command -v curl >/dev/null; then ok "curl was installed on the way"; else bad "curl missing"; fi
+
+echo "## Widgets with nobody at the terminal"
+rc=0
+libs 'ui_input --default fer "Your name"' >"$out" 2>&1 || rc=$?
+status 0 "$rc" "ui_input with a default"
+has "fer" "returns the default"
+rc=0
+libs 'ui_input "Your name"' >"$out" 2>&1 || rc=$?
+status 3 "$rc" "ui_input without a default returns 3"
+has 'nobody to answer "Your name"' "and says so"
+rc=0
+libs 'ui_confirm --default no "Sure?"' >"$out" 2>&1 || rc=$?
+status 1 "$rc" "ui_confirm --default no answers no"
+rc=0
+libs 'ui_pick --default "a b" "A|a" "B|b" "C|c"' >"$out" 2>&1 || rc=$?
+status 0 "$rc" "ui_pick with a default"
+if [ "$(tr '\n' ' ' <"$out")" = "a b " ]; then ok "returns the default values"; else bad "ui_pick default"; fi
+rc=0
+libs 'ui_secret "Token"' >"$out" 2>&1 || rc=$?
+status 3 "$rc" "ui_secret never answers by itself"
+libs 'printf "NAME\tSTATE\nlonger-name\tok\nx\t-\n" | ui_table; ui_box "hello" "a longer line"' >"$out" 2>&1
+has "NAME         STATE" "ui_table pads columns"
+has "longer-name  ok" "ui_table rows line up"
+has "│ hello         │" "ui_box pads lines to the widest"
+
+echo "## Item scripts can ask, and never block"
+inst install t-ask t-ask-default
+status 0 "$rc" "unattended run with asking items"
+has "t-ask: skipped, see the warning above" "a question without a default skips the item"
+if [ "$(cat "$HOME/.t/t-ask-default" 2>/dev/null)" = fer ]; then ok "a question with a default uses it"; else bad "t-ask-default"; fi
+printf 'Alice\n' >"$work/answers"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" sh install.sh install t-ask) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "interactive run with an asking item"
+if [ "$(cat "$HOME/.t/t-ask" 2>/dev/null)" = Alice ]; then ok "the item got the typed answer"; else bad "t-ask answer"; fi
+
+echo "## list"
+inst list
+status 0 "$rc" "list exits 0"
+has_re "^t-mac +macos +n/a +- " "an item for another OS is n/a"
+has_re "^t-always +debian +(-|installed)\\* " "an always item is marked"
+has_re "^t-top +any +- +t-mid " "the REQUIRES column"
+
+echo "## Dependencies install first"
+inst install t-top
+status 0 "$rc" "install t-top"
+want="t-always update=0,t-base update=0,t-mid update=0,t-top update=0,"
+if [ "$(order)" = "$want" ]; then ok "order: always item, then t-base, t-mid, t-top"; else bad "order was: $(order)"; fi
+
+echo "## Unattended default selection, run twice"
+printf '# test selection\nt-top\nt-apt  # trailing comment\n\n' >"$work/sel.txt"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" sh install.sh) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "first run"
+has "installed: t-apt" "installs the missing item"
+if command -v tree >/dev/null; then ok "apt package installed as root"; else bad "tree missing"; fi
+before=$(order)
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" sh install.sh) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "second run"
+has "already installed: t-always t-base t-mid t-top t-apt" "second run finds everything installed"
+if [ "$(order)" = "$before" ]; then ok "second run ran no install scripts"; else bad "scripts ran again: $(order)"; fi
+
+echo "## Naming an installed item updates it, and only it"
+inst install t-base
+status 0 "$rc" "install t-base"
+has "updated: t-base" "reports the update"
+case $(order) in *"t-base update=1,") ok "t-base ran with DOTFILES_UPDATE=1" ;; *) bad "order was: $(order)" ;; esac
+has "t-always: already installed" "the always item is not updated"
+
+echo "## Skips and failures"
+inst install t-gui t-mac t-needs-mac t-fail t-after-fail bogus
+status 1 "$rc" "a failed item makes the run exit 1"
+has "unknown item, skipped: bogus" "unknown name"
+has "t-gui: skipped, needs a graphical desktop" "needs=gui on a headless machine"
+has "t-mac: skipped, only for macos" "item for another OS"
+has "t-needs-mac: skipped, it needs t-mac, which is not installed" "requirement for another OS"
+has "t-fail failed (exit 1)" "failing script"
+has "t-after-fail: skipped, it needs t-fail, which is not installed" "item after a failed requirement"
+
+echo "## Dependency cycle"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items-cycle" sh install.sh install c-a) >"$out" 2>&1 || rc=$?
+status 1 "$rc" "a cycle stops the run"
+has "dependency cycle involving c-a" "names the cycle"
+
+echo "## Dry run"
+inst --dry-run install t-dry
+status 0 "$rc" "dry run exits 0"
+has "would run: apt-get install bc" "shows the apt step"
+has "would run: tests/items/t-dry/install-debian.sh" "shows the script"
+if command -v bc >/dev/null || [ -f "$HOME/.t/t-dry" ]; then bad "dry run changed something"; else ok "nothing changed"; fi
+
+echo "## Unattended, not root, passwordless sudo (how Codespaces and dev containers run)"
+env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends sudo >/dev/null 2>&1
+useradd -m sudoer
+echo 'sudoer ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/sudoer
+rc=0
+su sudoer -s /bin/sh -c "cd '$repo' && DOTFILES_ITEMS='$repo/tests/items' sh install.sh install t-sudo" >"$out" 2>&1 || rc=$?
+status 0 "$rc" "installs through sudo"
+has "installed: t-always t-sudo" "reports it"
+if command -v jq >/dev/null; then ok "the apt package is there"; else bad "jq missing"; fi
+
+echo "## Menu: install items on this machine (answers from a file)"
+printf 'pick\nt-solo\nyes\n' >"$work/answers"
+: >"$work/ui.log"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" \
+  DOTFILES_UI_LOG="$work/ui.log" sh install.sh menu) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "menu, then pick"
+has "installed: t-solo" "installs the picked item"
+if grep -q "^t-base$tab.*\[installed\]" "$work/ui.log"; then ok "installed items are labelled"; else bad "no [installed] label"; fi
+if grep -q "^SKIP: .*t-base" "$work/ui.log"; then ok "installed items are never ticked automatically"; else bad "skip list"; fi
+if grep -q "^t-gui$tab" "$work/ui.log"; then bad "offered an item that does not fit"; else ok "items that do not fit are not offered"; fi
+if grep -q "^t-always$tab" "$work/ui.log"; then bad "offered an always item"; else ok "always items are not offered"; fi
+printf '\n' >"$work/answers"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" sh install.sh pick) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "pick with nothing ticked"
+has "t-always: already installed" "still runs the always items (Homebrew on macOS)"
+printf 't-dry\nno\n' >"$work/answers"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" sh install.sh pick) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "pick, then answer no"
+if [ -f "$HOME/.t/t-dry" ]; then bad "installed after answering no"; else ok "answering no installs nothing"; fi
+printf '<cancel>\n' >"$work/answers"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" sh install.sh pick) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "Esc in the menu leaves quietly"
+
+echo "## Menu: configure the default selection (answers from a file)"
+printf '# old\nt-top\n' >"$work/sel.txt"
+printf 't-base t-gui\n' >"$work/answers"
+: >"$work/ui.log"
+mkdir -p "$repo/.git"
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" DOTFILES_UI_ANSWERS="$work/answers" \
+  DOTFILES_UI_LOG="$work/ui.log" sh install.sh configure) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "configure"
+if grep -q '^SELECTED: t-top' "$work/ui.log"; then ok "the current selection is pre-ticked"; else bad "no pre-tick"; fi
+if [ "$(grep -v '^#' "$work/sel.txt" | tr '\n' ' ')" = "t-base t-gui " ]; then ok "selection.txt rewritten"; else bad "selection.txt: $(cat "$work/sel.txt")"; fi
+cp -R "$repo" "$work/no-git"
+rm -rf "$work/no-git/.git"
+rc=0
+(cd "$work/no-git" && DOTFILES_UI_ANSWERS="$work/answers" sh install.sh configure) >"$out" 2>&1 || rc=$?
+status 1 "$rc" "configure refuses a copy that is not a git clone"
+has "not a git clone" "says why"
+
+echo "## Real fzf in a pseudo-terminal"
+# pty SCRIPT KEY...: run SCRIPT (with the libraries loaded, interactive) in a pseudo-terminal and
+# type each KEY (printf %b escapes), with a pause before each.
+pty() {
+  _pty_script=$1
+  shift
+  cat >"$work/pty.sh" <<EOF
+DOTFILES_ROOT="$repo"; export DOTFILES_ROOT
+. "\$DOTFILES_ROOT/lib/common.sh"
+DOTFILES_OS=debian; DOTFILES_ARCH=\$(detect_arch); DOTFILES_INTERACTIVE=1
+export DOTFILES_OS DOTFILES_ARCH DOTFILES_INTERACTIVE
+rc=0
+$_pty_script >"$work/pty.out" || rc=\$?
+echo "rc=\$rc" >>"$work/pty.out"
+EOF
+  : >"$work/pty.out"
+  {
+    sleep 2
+    for _k in "$@"; do
+      printf '%b' "$_k"
+      sleep 1
+    done
+    sleep 1
+  } | TERM=xterm-256color script -qec "sh $work/pty.sh" "$work/pty.ts" >/dev/null 2>&1 || true
+  sort "$work/pty.out" | tr '\n' ' '
+}
+printf 't-top t-mid\nt-mid t-base\nt-base\nt-solo\n' >"$work/deps"
+pick="ui_pick --deps $work/deps t-top t-mid t-base t-solo"
+for key in x ' ' '\t'; do
+  got=$(pty "$pick" "$key" '\r')
+  if [ "$got" = "rc=0 t-base t-mid t-top " ]; then ok "key [$key] ticks t-top and what it needs"; else bad "key [$key]: $got"; fi
+done
+got=$(pty "$pick" '\r')
+if [ "$got" = "rc=0 " ]; then ok "enter with nothing ticked returns nothing"; else bad "empty enter: $got"; fi
+got=$(pty "$pick" x '\016' x '\r')
+if [ "$got" = "rc=0 t-base t-mid t-top " ]; then ok "unticking a needed item is undone"; else bad "untick: $got"; fi
+got=$(pty "$pick" x '\016' '\016' '\016' x '\020' '\020' '\020' x '\r')
+if [ "$got" = "rc=0 t-solo " ]; then ok "unticking an item unticks what it needed"; else bad "untick deps: $got"; fi
+got=$(pty "$pick" '\016' x '\020' x x '\r')
+if [ "$got" = "rc=0 t-base t-mid " ]; then ok "a dependency ticked by hand stays ticked"; else bad "hand-ticked dep: $got"; fi
+got=$(pty "ui_pick --deps $work/deps --selected 't-top t-mid t-base' t-top t-mid t-base t-solo" x '\r')
+if [ "$got" = "rc=0 " ]; then ok "a saved selection unticks its dependencies too"; else bad "saved untick: $got"; fi
+got=$(pty "ui_pick --deps $work/deps --skip t-base t-top t-mid t-base t-solo" x '\r')
+if [ "$got" = "rc=0 t-mid t-top " ]; then ok "--skip items are not ticked automatically"; else bad "skip: $got"; fi
+got=$(pty "ui_pick --selected t-solo t-top t-solo" '\r')
+if [ "$got" = "rc=0 t-solo " ]; then ok "--selected items start ticked"; else bad "selected: $got"; fi
+got=$(pty 'ui_input "Your name"' 'hello' '\r')
+if [ "$got" = "hello rc=0 " ]; then ok "ui_input returns what was typed"; else bad "input: $got"; fi
+got=$(pty 'ui_input --default fer "Your name"' '\r')
+if [ "$got" = "fer rc=0 " ]; then ok "ui_input returns the default on enter"; else bad "input default: $got"; fi
+got=$(pty 'ui_confirm --default no "Sure?"' '\r')
+if [ "$got" = "rc=1 " ]; then ok "ui_confirm starts on the default"; else bad "confirm: $got"; fi
+got=$(pty 'ui_choose A B' '\033')
+if [ "$got" = "rc=3 " ]; then ok "Esc returns 3"; else bad "esc: $got"; fi
+got=$(pty 'ui_secret "Token"' 's3cret' '\r')
+if [ "$got" = "rc=0 s3cret " ]; then ok "ui_secret returns what was typed"; else bad "secret: $got"; fi
+if grep -q s3cret "$work/pty.ts"; then bad "ui_secret showed the typed text"; else ok "ui_secret does not show the typed text"; fi
+
+echo "## Real fzf: the whole pick menu, as a person would use it"
+# p-app needs p-lib (not installed) and p-done (installed: its check is "true").
+mkdir -p "$work/menu-items"
+for spec in "p-app|p-lib p-done" "p-lib|" "p-done|"; do
+  name=${spec%%|*}
+  mkdir -p "$work/menu-items/$name"
+  # shellcheck disable=SC2016  # $HOME is written to the file, not expanded here
+  printf 'description=Menu test %s\nrequires=%s\ncheck=[ -f "$HOME/.t/%s" ]\n' "$name" "${spec#*|}" "$name" \
+    >"$work/menu-items/$name/item.conf"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\nexec sh "$DOTFILES_ROOT/tests/mark.sh"\n' >"$work/menu-items/$name/install-debian.sh"
+done
+printf 'check=true\n' >>"$work/menu-items/p-done/item.conf"
+: >"$work/menu.ts"
+{
+  sleep 3
+  # fzf asks the terminal where the cursor is ($R answers) before it draws. Then: down to p-done
+  # (its note shows), back up, tick p-app, submit; answer again for the Yes/No menu, and Enter.
+  R='\033[1;1R'
+  for key in "$R" "$R" '\016' '\020' x '\r' "$R" "$R" '\r'; do
+    printf '%b' "$key"
+    sleep 1
+  done
+  sleep 2
+} | (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" DOTFILES_INTERACTIVE=1 TERM=xterm-256color \
+  script -qec "stty rows 30 cols 100; sh install.sh pick" "$work/menu.ts") >/dev/null 2>&1 || true
+if [ -f "$HOME/.t/p-app" ] && [ -f "$HOME/.t/p-lib" ]; then ok "ticking p-app installed it and p-lib"; else bad "menu install: $(ls "$HOME/.t")"; fi
+if [ -f "$HOME/.t/p-done" ]; then bad "the installed dependency was re-run"; else ok "the installed dependency was left alone"; fi
+if grep -q "needs:     p-lib → p-done" "$work/menu.ts" || grep -q "needs:     p-done → p-lib" "$work/menu.ts"; then ok "the preview shows the dependency chain"; else bad "no preview"; fi
+if grep -q "installed: ticking it updates it" "$work/menu.ts"; then ok "the installed note is shown"; else bad "no installed note"; fi
+if grep -q "Install now?" "$work/menu.ts"; then ok "the plan asks before installing"; else bad "no confirmation"; fi
+
+echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
+mkdir -p "$work/archive/dotfiles-main" "$work/empty"
+cp -R "$src/." "$work/archive/dotfiles-main/"
+rm -rf "$work/archive/dotfiles-main/.git"
+tar -czf "$work/archive.tar.gz" -C "$work/archive" dotfiles-main
+for attempt in first second; do
+  rc=0
+  (cd "$work/empty" && DOTFILES_ARCHIVE_URL="file://$work/archive.tar.gz" DOTFILES_HOME="$work/dl" \
+    sh -c "$(cat "$src/install.sh")" - list) >"$out" 2>&1 || rc=$?
+  status 0 "$rc" "$attempt download runs the downloaded installer"
+done
+has_re "^homebrew +macos +n/a" "the downloaded catalog is used"
+if [ -f "$work/dl/.dotfiles-download" ]; then ok "download is marked"; else bad "no marker"; fi
+rc=0
+(cd "$work/empty" && DOTFILES_ARCHIVE_URL="file://$work/archive.tar.gz" DOTFILES_HOME="$work/dl" \
+  sh <"$src/install.sh") >"$out" 2>&1 || rc=$?
+status 0 "$rc" "piped into sh (curl ... | sh) installs the default selection"
+has "installing the default selection" "the piped run is the unattended install"
+mkdir -p "$work/mine"
+: >"$work/mine/keep"
+rc=0
+(cd "$work/empty" && DOTFILES_ARCHIVE_URL="file://$work/archive.tar.gz" DOTFILES_HOME="$work/mine" \
+  sh -c "$(cat "$src/install.sh")" - list) >"$out" 2>&1 || rc=$?
+status 1 "$rc" "refuses to replace a folder it did not create"
+if [ -f "$work/mine/keep" ]; then ok "that folder is untouched"; else bad "folder was replaced"; fi
+
+echo
+echo "# $pass passed, $fail failed"
+rm -rf "$work"
+[ "$fail" -eq 0 ]

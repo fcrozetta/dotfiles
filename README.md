@@ -1,0 +1,95 @@
+# dotfiles
+
+One repo that sets up a machine the way I work: macOS laptops, and Debian or Ubuntu
+for servers, GitHub Codespaces, DevPod and dev containers. Pick what you want from a
+menu, or let it install a saved selection without asking anything.
+
+It is public on purpose. If you follow one of my courses, this gives you the same tools
+and the same look as in the videos.
+
+## Start
+
+**A brand-new machine, no git yet:**
+
+```sh
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/fcrozetta/dotfiles/main/install.sh)" - menu
+```
+
+This downloads the repo to `~/.local/share/dotfiles` and opens the menu. Leave out
+`- menu` to install the default selection with no questions.
+
+**From a clone:**
+
+```sh
+git clone https://github.com/fcrozetta/dotfiles ~/dotfiles
+cd ~/dotfiles
+./install.sh menu
+```
+
+## Codespaces, DevPod and dev containers
+
+They all clone the repo and run `install.sh`, which installs the default selection
+(`selection.txt`) without prompting.
+
+- **GitHub Codespaces:** Settings → Codespaces → Dotfiles, then pick this repo or your fork.
+- **DevPod:** `devpod up <workspace> --dotfiles https://github.com/fcrozetta/dotfiles`, or set it once
+  with `devpod context set-options -o DOTFILES_URL=https://github.com/fcrozetta/dotfiles`.
+- **VS Code dev containers:** in your user settings:
+
+  ```json
+  "dotfiles.repository": "fcrozetta/dotfiles",
+  "dotfiles.installCommand": "install.sh"
+  ```
+
+**A course or project repo**, so everyone who opens it gets the same setup: one line in
+`.devcontainer/devcontainer.json`:
+
+```json
+"postCreateCommand": "curl -fsSL https://raw.githubusercontent.com/fcrozetta/dotfiles/main/install.sh | sh"
+```
+
+Use this only where everyone should get these dotfiles, such as a course. In a team
+project, use the personal settings above instead.
+
+## Commands
+
+```text
+./install.sh                  install the default selection, no questions
+./install.sh install ITEM...  install these items and what they require; installed ones are updated
+./install.sh menu             menu: install items now, or configure the default selection
+./install.sh list             every item and its state on this machine
+./install.sh --dry-run ...    show what would happen, change nothing
+```
+
+- Items that do not fit the machine are skipped with the reason: another OS, or a
+  desktop app on a headless server.
+- On macOS, Homebrew is always installed first.
+- In the menu, ticking an item ticks what it needs and unticking it unticks them again. The line under
+  the list shows each item's dependencies.
+- Nothing is ever uninstalled.
+
+## Make it yours
+
+Fork the repo, then:
+
+1. Run `./install.sh configure` in your clone. It saves your choice to `selection.txt`.
+2. Commit and push. Your machines and codespaces now install your selection.
+
+To add a tool, create `items/<name>/item.conf`. For a tool that is one package:
+
+```ini
+description=Fast grep
+brew=ripgrep
+apt=ripgrep
+```
+
+The full format is in [AGENTS.md](AGENTS.md#item-format).
+
+## Tests
+
+`sh tests/docker.sh` runs shellcheck and the test suite on Debian 12 and Ubuntu 24.04
+(native and amd64), in Docker.
+
+## License
+
+Apache-2.0. Created by Fernando Crozetta.

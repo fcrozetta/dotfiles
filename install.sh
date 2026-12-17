@@ -1,0 +1,144 @@
+#!/bin/sh
+# dotfiles installer: https://github.com/fcrozetta/dotfiles
+#
+#   ./install.sh                  install the default selection (selection.txt), no questions asked
+#   ./install.sh menu             interactive menu
+#   ./install.sh --help           everything else
+#
+# On a machine without a clone:
+#   sh -c "$(curl -fsSL https://raw.githubusercontent.com/fcrozetta/dotfiles/main/install.sh)" - menu
+#
+# POSIX sh only, so the same file runs on macOS and on Debian/Ubuntu. See AGENTS.md.
+set -eu
+
+DOTFILES_REPO=${DOTFILES_REPO:-fcrozetta/dotfiles}
+DOTFILES_REF=${DOTFILES_REF:-main}
+
+# The folder this script lives in, when it was run from a file.
+dotfiles_self_dir() {
+  case $0 in
+    */*) _sd=${0%/*} ;;
+    *) _sd=. ;;
+  esac
+  CDPATH='' cd -- "$_sd" 2>/dev/null && pwd
+}
+
+# Run as `sh -c "$(curl ...)"` there is no repo next to this script: download the repo
+# tarball (no git needed, a brand-new Mac has none) and run the install.sh inside it.
+dotfiles_download() {
+  _dest=${DOTFILES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles}
+  _url=${DOTFILES_ARCHIVE_URL:-https://codeload.github.com/$DOTFILES_REPO/tar.gz/$DOTFILES_REF}
+  for _t in curl tar; do
+    if ! command -v "$_t" >/dev/null 2>&1; then
+      echo "error: '$_t' is needed to download the dotfiles" >&2
+      exit 1
+    fi
+  done
+  if [ -e "$_dest" ] && [ ! -f "$_dest/.dotfiles-download" ]; then
+    echo "error: $_dest exists and is not an earlier download, so it was left alone. Set DOTFILES_HOME to another folder." >&2
+    exit 1
+  fi
+  echo "==> Downloading $DOTFILES_REPO ($DOTFILES_REF) to $_dest"
+  _tmp="$_dest.partial.$$"
+  rm -rf "$_tmp" "$_tmp.tar.gz"
+  mkdir -p "$_tmp"
+  if ! curl -fsSL --retry 3 -o "$_tmp.tar.gz" "$_url" \
+    || ! tar -xzf "$_tmp.tar.gz" -C "$_tmp" --strip-components=1 \
+    || [ ! -f "$_tmp/install.sh" ]; then
+    rm -rf "$_tmp" "$_tmp.tar.gz"
+    echo "error: could not download $_url" >&2
+    exit 1
+  fi
+  rm -f "$_tmp.tar.gz"
+  : >"$_tmp/.dotfiles-download"
+  rm -rf "$_dest"
+  mv "$_tmp" "$_dest"
+  exec sh "$_dest/install.sh" "$@"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: install.sh [--dry-run] [COMMAND] [ITEM...]
+
+Commands:
+  install           Install the default selection (selection.txt). The default command.
+                    Unattended: no questions, items already installed are left alone.
+  install ITEM...   Install these items and what they require. Installed ones are updated.
+  menu              Interactive menu: install items now, or configure the default selection.
+  pick              Go straight to "install items on this machine".
+  configure         Go straight to "configure the default selection" (needs a git clone).
+  list              Show every item and its state on this machine.
+
+Options:
+  --dry-run         Show what would happen. Changes nothing.
+  -h, --help        Show this help.
+
+Nothing is ever uninstalled. Unticking an item only takes it out of the selection.
+EOF
+}
+
+main() {
+  _cmd="" _args=""
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --dry-run) DOTFILES_DRY_RUN=1 ;;
+      -h | --help | help) usage; exit 0 ;;
+      -*) die "unknown option: $1 (see install.sh --help)" ;;
+      *) if [ -z "$_cmd" ]; then _cmd=$1; else _args="$_args $1"; fi ;;
+    esac
+    shift
+  done
+
+  _missing=""
+  for _t in awk grep id mktemp tr uname; do
+    if ! have "$_t"; then _missing="$_missing $_t"; fi
+  done
+  if [ -n "$_missing" ]; then die "these commands are needed and missing:$_missing"; fi
+
+  DOTFILES_OS=$(detect_os)
+  DOTFILES_ARCH=$(detect_arch)
+  case $DOTFILES_OS in
+    unsupported:*)
+      die "unsupported system (${DOTFILES_OS#unsupported:}). This installer supports macOS and Debian/Ubuntu. In a dev container, point devcontainer.json at a Debian or Ubuntu image."
+      ;;
+  esac
+  DOTFILES_ITEMS=${DOTFILES_ITEMS:-$DOTFILES_ROOT/items}
+  DOTFILES_SELECTION=${DOTFILES_SELECTION:-$DOTFILES_ROOT/selection.txt}
+  DOTFILES_DRY_RUN=${DOTFILES_DRY_RUN:-0}
+  DOTFILES_RUN_DIR=$(mktemp -d)
+  DOTFILES_INTERACTIVE=${DOTFILES_INTERACTIVE:-$(detect_interactive)}
+  export DOTFILES_ROOT DOTFILES_OS DOTFILES_ARCH DOTFILES_ITEMS DOTFILES_DRY_RUN DOTFILES_RUN_DIR DOTFILES_INTERACTIVE
+  trap 'rm -rf "$DOTFILES_RUN_DIR"' EXIT
+  trap 'exit 130' INT TERM
+
+  case ${_cmd:-install} in
+    install)
+      if dry_run; then _how="dry run"; elif is_interactive; then _how=interactive; else _how=unattended; fi
+      log "dotfiles: $DOTFILES_OS/$DOTFILES_ARCH, $_how"
+      if [ -n "$_args" ]; then
+        # shellcheck disable=SC2086  # one name per word
+        install_run update $_args
+      else
+        info "installing the default selection (selection.txt)"
+        # shellcheck disable=SC2046  # one name per word
+        install_run auto $(read_selection)
+      fi
+      ;;
+    menu) cmd_menu ;;
+    pick) cmd_pick ;;
+    configure) cmd_configure ;;
+    list) cmd_list ;;
+    *) die "unknown command: $_cmd (see install.sh --help)" ;;
+  esac
+}
+
+DOTFILES_ROOT=$(dotfiles_self_dir || true)
+if [ -z "$DOTFILES_ROOT" ] || [ ! -f "$DOTFILES_ROOT/lib/common.sh" ] || [ ! -d "$DOTFILES_ROOT/items" ]; then
+  dotfiles_download "$@"
+fi
+
+. "$DOTFILES_ROOT/lib/common.sh"
+. "$DOTFILES_ROOT/lib/catalog.sh"
+. "$DOTFILES_ROOT/lib/menu.sh"
+
+main "$@"

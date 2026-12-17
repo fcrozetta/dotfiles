@@ -1,0 +1,184 @@
+# shellcheck shell=sh
+# Helpers shared by install.sh and by item scripts (items/*/install-*.sh).
+#
+# POSIX sh only: no arrays, no [[ ]], no pipefail, no {a,b} brace expansion.
+# Sourcing this file (it needs DOTFILES_ROOT) only defines functions. It changes nothing on disk.
+
+. "$DOTFILES_ROOT/lib/ui.sh"
+
+log()  { ui_title "$*"; }
+info() { ui_msg none "$*"; }
+warn() { ui_msg warn "$*"; }
+die()  { ui_msg error "$*"; exit 1; }
+
+have()    { command -v "$1" >/dev/null 2>&1; }
+dry_run() { [ "${DOTFILES_DRY_RUN:-0}" = 1 ]; }
+
+# run CMD...: run a command, or only print it in a dry run.
+run() {
+  if dry_run; then
+    info "would run: $*"
+  else
+    info "$*"
+    "$@"
+  fi
+}
+
+# is_interactive: true when a person can answer prompts (the menu, a sudo password).
+# install.sh decides once and exports DOTFILES_INTERACTIVE; inside x=$(...) stdout is never a terminal.
+is_interactive() {
+  [ "${DOTFILES_INTERACTIVE:-0}" = 1 ]
+}
+
+# detect_interactive: print 1 when a person is at the terminal, else 0.
+# DOTFILES_UNATTENDED=1 forces 0.
+detect_interactive() {
+  if [ "${DOTFILES_UNATTENDED:-0}" != 1 ] && [ -z "${CI:-}" ] && [ -t 0 ] && [ -t 1 ]; then echo 1; else echo 0; fi
+}
+
+# detect_os: prints macos, debian (Debian, Ubuntu and their derivatives), or unsupported:<id>.
+detect_os() {
+  case "$(uname -s)" in
+    Darwin) echo macos; return 0 ;;
+    Linux) ;;
+    *) echo "unsupported:$(uname -s)"; return 0 ;;
+  esac
+  if [ -r /etc/os-release ]; then
+    _os_ids=$(awk -F= '$1 == "ID" || $1 == "ID_LIKE" { gsub(/"/, "", $2); print $2 }' /etc/os-release | tr '\n' ' ')
+  else
+    _os_ids=unknown
+  fi
+  case " $_os_ids " in
+    *" debian "* | *" ubuntu "*) echo debian ;;
+    *) echo "unsupported:${_os_ids%% *}" ;;
+  esac
+}
+
+# detect_arch: prints arm64 or amd64 (Linux says aarch64 and x86_64; downloads name them differently).
+detect_arch() {
+  case "$(uname -m)" in
+    arm64 | aarch64) echo arm64 ;;
+    x86_64 | amd64) echo amd64 ;;
+    *) uname -m ;;
+  esac
+}
+
+# has_gui: true when graphical apps can run. Always on macOS; on Linux when a display is set.
+has_gui() {
+  if [ "${DOTFILES_OS:-}" = macos ]; then return 0; fi
+  [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]
+}
+
+# can_root: true when commands can run as root: we are root, sudo works without a password,
+# or a person is here to type the sudo password.
+can_root() {
+  if [ "$(id -u)" -eq 0 ]; then return 0; fi
+  if ! have sudo; then return 1; fi
+  if sudo -n true 2>/dev/null; then return 0; fi
+  is_interactive
+}
+
+# as_root CMD...: run CMD as root. Check can_root first.
+as_root() {
+  if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# apt_missing PKG...: print the packages that are not installed, one per line.
+apt_missing() {
+  for _am in "$@"; do
+    # shellcheck disable=SC2016  # ${Status} is dpkg-query syntax, not a shell variable
+    if ! dpkg-query -W -f='${Status}' "$_am" 2>/dev/null | grep -q 'install ok installed'; then
+      printf '%s\n' "$_am"
+    fi
+  done
+}
+
+# apt_install PKG...: install the missing Debian/Ubuntu packages. With DOTFILES_UPDATE=1 it
+# installs all of them, which upgrades the installed ones.
+# Returns 3 when root is needed but not available, so the caller can skip instead of fail.
+apt_install() {
+  if [ "${DOTFILES_UPDATE:-0}" = 1 ]; then
+    _ai_want="$*"
+  else
+    _ai_want=$(apt_missing "$@" | tr '\n' ' ')
+  fi
+  # shellcheck disable=SC2086  # split the package list into arguments
+  set -- $_ai_want
+  if [ $# -eq 0 ]; then return 0; fi
+  if ! can_root; then
+    warn "these apt packages need root or sudo: $*"
+    return 3
+  fi
+  if dry_run; then
+    info "would run: apt-get install $*"
+    return 0
+  fi
+  if [ ! -f "${DOTFILES_RUN_DIR:-/nonexistent}/apt-updated" ]; then
+    info "apt-get update"
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get update -qq || return 1
+    if [ -n "${DOTFILES_RUN_DIR:-}" ]; then : >"$DOTFILES_RUN_DIR/apt-updated"; fi
+  fi
+  info "apt-get install $*"
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" >/dev/null || return 1
+}
+
+# brew_bin: print the path of the brew command, if Homebrew is installed.
+brew_bin() {
+  for _bb in "$(command -v brew 2>/dev/null || true)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -n "$_bb" ] && [ -x "$_bb" ]; then
+      printf '%s\n' "$_bb"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# brew_env: put Homebrew on PATH for the rest of this run (it may have been installed seconds ago).
+brew_env() {
+  _be=$(brew_bin) || return 1
+  _be_dir=${_be%/*}
+  case ":$PATH:" in
+    *":$_be_dir:"*) ;;
+    *) PATH="$_be_dir:${_be_dir%/bin}/sbin:$PATH"; export PATH ;;
+  esac
+}
+
+# brew_install [--cask] NAME...: install missing formulae (or casks). With DOTFILES_UPDATE=1 it
+# upgrades the installed ones. Tap formulae (user/tap/name) add their tap automatically.
+brew_install() {
+  _bi_kind=--formula
+  if [ "${1:-}" = --cask ]; then
+    _bi_kind=--cask
+    shift
+  fi
+  if ! brew_env; then
+    warn "Homebrew is not installed"
+    return 1
+  fi
+  for _bi in "$@"; do
+    if brew list "$_bi_kind" --versions "${_bi##*/}" >/dev/null 2>&1; then
+      if [ "${DOTFILES_UPDATE:-0}" = 1 ]; then run brew upgrade "$_bi_kind" "$_bi" || return 1; fi
+    else
+      run brew install "$_bi_kind" "$_bi" || return 1
+    fi
+  done
+}
+
+# sha256_of FILE: print the SHA-256 of FILE.
+sha256_of() {
+  if have sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
+}
+
+# download URL FILE
+download() {
+  curl -fsSL --retry 3 -o "$2" "$1"
+}
+
+# ensure_curl: make sure curl exists. Bare Debian/Ubuntu images ship without it.
+ensure_curl() {
+  if have curl; then return 0; fi
+  if [ "${DOTFILES_OS:-}" = debian ]; then
+    apt_install curl ca-certificates || return 1
+  fi
+  have curl
+}
