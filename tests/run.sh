@@ -299,18 +299,36 @@ for spec in "p-app|p-lib p-done" "p-lib|" "p-done|"; do
 done
 printf 'check=true\n' >>"$work/menu-items/p-done/item.conf"
 : >"$work/menu.ts"
+esc=$(printf '\033')
+R='\033[1;1R'
+# seen PATTERN N: wait (up to 20 s) until the screen so far shows PATTERN at least N times.
+# Slow runners make fixed pauses a guess, so this test types only once the screen is ready.
+seen() {
+  _w=0
+  while [ "$(grep -ao -- "$1" "$work/menu.ts" | wc -l)" -lt "$2" ] && [ "$_w" -lt 40 ]; do
+    sleep 0.5
+    _w=$((_w + 1))
+  done
+}
 {
-  sleep 3
-  # fzf asks the terminal where the cursor is ($R answers) before it draws. Then: down to p-done
-  # (its note shows), back up, tick p-app, submit; answer again for the Yes/No menu, and Enter.
-  R='\033[1;1R'
-  for key in "$R" "$R" '\016' '\020' x '\r' "$R" "$R" '\r'; do
+  # Each fzf asks the terminal twice where the cursor is (ESC[6n) before it draws; $R answers.
+  # Pick: down to p-done (its note shows), back up, tick p-app, submit.
+  seen "$esc\[6n" 2
+  printf '%b' "$R$R"
+  seen "needs:" 1
+  for key in '\016' '\020' x '\r'; do
     printf '%b' "$key"
     sleep 0.5
   done
-  sleep 2
+  # Then Enter on "Yes" once the Yes/No menu is drawn, and wait for the install to finish.
+  seen "$esc\[6n" 4
+  printf '%b' "$R$R"
+  seen "Install now?" 1
+  printf '\r'
+  seen "Summary" 1
+  sleep 1
 } | (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" CI='' TERM=xterm-256color \
-  script -qec "stty rows 30 cols 100; sh install.sh pick" "$work/menu.ts") >/dev/null 2>&1 || true
+  script -qfec "stty rows 30 cols 100; sh install.sh pick" "$work/menu.ts") >/dev/null 2>&1 || true
 if [ -f "$HOME/.t/p-app" ] && [ -f "$HOME/.t/p-lib" ]; then ok "ticking p-app installed it and p-lib"; else bad "menu install: $(ls "$HOME/.t")"; fi
 if [ -f "$HOME/.t/p-done" ]; then bad "the installed dependency was re-run"; else ok "the installed dependency was left alone"; fi
 if grep -q "needs:     p-lib → p-done" "$work/menu.ts" || grep -q "needs:     p-done → p-lib" "$work/menu.ts"; then ok "the preview shows the dependency chain"; else bad "no preview"; fi
