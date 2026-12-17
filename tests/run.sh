@@ -40,6 +40,7 @@ has_re() {
   if grep -qE -- "$1" "$out"; then ok "$2"; else bad "$2 (expected a line matching: $1)"; fi
 }
 tab=$(printf '\t')
+case $(uname -m) in aarch64 | arm64) DOTFILES_TEST_ARCH=arm64 ;; *) DOTFILES_TEST_ARCH=amd64 ;; esac
 # status WANT GOT DESCRIPTION
 status() {
   if [ "$1" = "$2" ]; then ok "$3"; else bad "$3 (exit $2, expected $1)"; fi
@@ -355,8 +356,17 @@ got=$(env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ic 'command -v nvim' 2>/dev/n
 if [ "$got" = "$HOME/.local/bin/nvim" ]; then ok "a new bash terminal finds nvim"; else bad "bash: $got"; fi
 got=$("$HOME/.local/bin/nvim" --version 2>&1 | head -1)
 if [ "$got" = "NVIM v0.13.0" ]; then ok "Neovim 0.13.0 runs"; else bad "nvim: $got"; fi
-got=$("$HOME/.local/bin/tree-sitter" --version 2>&1 || true)
-case $got in *0.27.3*) ok "tree-sitter 0.27.3 runs" ;; *) bad "tree-sitter: $got" ;; esac
+# tree-sitter's arm64 build needs glibc 2.39, so on Debian 12 arm64 the item warns and goes on.
+glibc=$(getconf GNU_LIBC_VERSION | awk '{ split($2, v, "."); print v[1] * 100 + v[2] }')
+if [ "$DOTFILES_TEST_ARCH" = arm64 ] && [ "$glibc" -lt 239 ]; then
+  has "tree-sitter 0.27.3 does not run on this system" "tree-sitter is skipped with a warning where it cannot run"
+  if [ -e "$HOME/.local/bin/tree-sitter" ]; then bad "linked a tree-sitter that cannot run"; else ok "and is not linked"; fi
+  ts_ok=0
+else
+  got=$("$HOME/.local/bin/tree-sitter" --version 2>&1 || true)
+  case $got in *0.27.3*) ok "tree-sitter 0.27.3 runs" ;; *) bad "tree-sitter: $got" ;; esac
+  ts_ok=1
+fi
 if command -v cc >/dev/null; then ok "a C compiler is installed"; else bad "no cc"; fi
 if [ -f "$HOME/.config/nvim/init.lua" ] && [ ! -e "$HOME/.config/nvim/.git" ]; then
   ok "LazyVim's starter is in place, without its git history"
@@ -395,10 +405,18 @@ rc=0
 PATH="$HOME/.local/bin:$PATH" timeout 600 nvim --headless "+Lazy! sync" +qa >"$out" 2>&1 || rc=$?
 status 0 "$rc" "nvim --headless +Lazy! sync"
 if [ -d "$HOME/.local/share/nvim/lazy/LazyVim" ]; then ok "LazyVim's plugins are installed"; else bad "no LazyVim plugin"; fi
-rc=0
-PATH="$HOME/.local/bin:$PATH" timeout 300 nvim --headless \
-  -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
-if [ -f "$HOME/.local/share/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
+# The parser is built in a clean Neovim with only nvim-treesitter loaded: LazyVim installs its own
+# parsers at startup, and two installs of one parser collide. Its leftovers are cleared first.
+if [ "$ts_ok" = 1 ]; then
+  rm -rf "$HOME/.cache/nvim" "$HOME/.local/share/nvim/site/parser"
+  rc=0
+  PATH="$HOME/.local/bin:$PATH" timeout 300 nvim --headless --clean \
+    --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
+    -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
+  if [ -f "$HOME/.local/share/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
+else
+  echo "note: no tree-sitter on this system, so no parser test"
+fi
 echo "note: LazyVim start and parser took $(($(date +%s) - start)) s"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"

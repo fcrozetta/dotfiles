@@ -10,4 +10,9 @@ if [ -d "$conf/.git" ]; then
   exit 3
 fi
 brew_install fcrozetta/tools/nvim-config
+# Current pnpm wants its global bin folder, $PNPM_HOME/bin, on PATH; nvim-config-setup 0.1.2 adds
+# only $PNPM_HOME, so its `pnpm add -g` fails. Add the folder here until the setup script does.
+PNPM_HOME=${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}
+PATH="$PNPM_HOME/bin:$PATH"
+export PNPM_HOME PATH
 nvim-config-setup
