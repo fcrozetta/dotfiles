@@ -247,7 +247,7 @@ EOF
     sleep 2
     for _k in "$@"; do
       printf '%b' "$_k"
-      sleep 1
+      sleep 0.5
     done
     sleep 1
   } | TERM=xterm-256color script -qec "sh $work/pty.sh" "$work/pty.ts" >/dev/null 2>&1 || true
@@ -306,16 +306,20 @@ printf 'check=true\n' >>"$work/menu-items/p-done/item.conf"
   R='\033[1;1R'
   for key in "$R" "$R" '\016' '\020' x '\r' "$R" "$R" '\r'; do
     printf '%b' "$key"
-    sleep 1
+    sleep 0.5
   done
   sleep 2
-} | (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" DOTFILES_INTERACTIVE=1 TERM=xterm-256color \
+} | (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" CI='' TERM=xterm-256color \
   script -qec "stty rows 30 cols 100; sh install.sh pick" "$work/menu.ts") >/dev/null 2>&1 || true
 if [ -f "$HOME/.t/p-app" ] && [ -f "$HOME/.t/p-lib" ]; then ok "ticking p-app installed it and p-lib"; else bad "menu install: $(ls "$HOME/.t")"; fi
 if [ -f "$HOME/.t/p-done" ]; then bad "the installed dependency was re-run"; else ok "the installed dependency was left alone"; fi
 if grep -q "needs:     p-lib → p-done" "$work/menu.ts" || grep -q "needs:     p-done → p-lib" "$work/menu.ts"; then ok "the preview shows the dependency chain"; else bad "no preview"; fi
 if grep -q "installed: ticking it updates it" "$work/menu.ts"; then ok "the installed note is shown"; else bad "no installed note"; fi
 if grep -q "Install now?" "$work/menu.ts"; then ok "the plan asks before installing"; else bad "no confirmation"; fi
+rc=0
+(cd "$repo" && DOTFILES_ITEMS="$work/menu-items" CI='' sh install.sh menu </dev/null) >"$out" 2>&1 || rc=$?
+status 1 "$rc" "the menu without a terminal"
+has "the menu needs a terminal" "says so"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
