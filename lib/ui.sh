@@ -163,19 +163,11 @@ ui_fzf_path() {
       return 1 ;;
   esac
   ui_msg info "Downloading fzf $UI_FZF_VERSION, the menu tool, to $_fp_dir" >&2
-  if ! ensure_curl >&2; then
-    ui_msg error "curl is needed to download fzf"
-    return 1
-  fi
   _fp_tmp=$(mktemp -d)
-  if ! download "https://github.com/junegunn/fzf/releases/download/v$UI_FZF_VERSION/fzf-$UI_FZF_VERSION-$_fp_plat.tar.gz" "$_fp_tmp/fzf.tar.gz"; then
+  if ! fetch_checked "https://github.com/junegunn/fzf/releases/download/v$UI_FZF_VERSION/fzf-$UI_FZF_VERSION-$_fp_plat.tar.gz" \
+    "$_fp_sum" "$_fp_tmp/fzf.tar.gz" >&2; then
     rm -rf "$_fp_tmp"
-    ui_msg error "could not download fzf"
-    return 1
-  fi
-  if [ "$(sha256_of "$_fp_tmp/fzf.tar.gz")" != "$_fp_sum" ]; then
-    rm -rf "$_fp_tmp"
-    ui_msg error "the fzf download does not match its checksum"
+    ui_msg error "could not get fzf, the menu tool"
     return 1
   fi
   tar -xzf "$_fp_tmp/fzf.tar.gz" -C "$_fp_tmp"

@@ -339,6 +339,68 @@ rc=0
 status 1 "$rc" "the menu without a terminal"
 has "the menu needs a terminal" "says so"
 
+echo "## Real items: neovim and lazyvim (downloads Neovim, tree-sitter and LazyVim's plugins)"
+# real ARG...: run the installer on the real catalog
+real() {
+  rc=0
+  (cd "$repo" && sh install.sh "$@") >"$out" 2>&1 || rc=$?
+}
+real install lazyvim
+status 0 "$rc" "install lazyvim"
+has "installed: neovim lazyvim" "installs neovim first"
+has "is now on PATH in new shells (added to: .profile .bashrc)" "puts ~/.local/bin on PATH in the profiles"
+got=$(env -i HOME="$HOME" PATH=/usr/bin:/bin sh -lc 'command -v nvim' 2>/dev/null || true)
+if [ "$got" = "$HOME/.local/bin/nvim" ]; then ok "a new login shell finds nvim"; else bad "login shell: $got"; fi
+got=$(env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ic 'command -v nvim' 2>/dev/null || true)
+if [ "$got" = "$HOME/.local/bin/nvim" ]; then ok "a new bash terminal finds nvim"; else bad "bash: $got"; fi
+got=$("$HOME/.local/bin/nvim" --version 2>&1 | head -1)
+if [ "$got" = "NVIM v0.13.0" ]; then ok "Neovim 0.13.0 runs"; else bad "nvim: $got"; fi
+got=$("$HOME/.local/bin/tree-sitter" --version 2>&1 || true)
+case $got in *0.27.3*) ok "tree-sitter 0.27.3 runs" ;; *) bad "tree-sitter: $got" ;; esac
+if command -v cc >/dev/null; then ok "a C compiler is installed"; else bad "no cc"; fi
+if [ -f "$HOME/.config/nvim/init.lua" ] && [ ! -e "$HOME/.config/nvim/.git" ]; then
+  ok "LazyVim's starter is in place, without its git history"
+else
+  bad "starter: $(ls -a "$HOME/.config/nvim" 2>&1)"
+fi
+real list
+has_re "^lazyvim +any +installed +neovim " "list shows lazyvim installed"
+has_re "^neovim-config +macos +n/a " "neovim-config is for macOS only"
+
+echo '-- marker' >>"$HOME/.config/nvim/init.lua"
+real install lazyvim
+status 0 "$rc" "update lazyvim"
+has "kept the existing" "says it kept the config"
+if grep -q -- '-- marker' "$HOME/.config/nvim/init.lua"; then ok "an update keeps the config"; else bad "config replaced"; fi
+if ls -d "$HOME"/.config/nvim.* >/dev/null 2>&1; then bad "an update made a backup"; else ok "and makes no backup"; fi
+if [ "$(grep -c 'dotfiles: ~/.local/bin' "$HOME/.profile")" = 1 ] && [ "$(grep -c 'dotfiles: ~/.local/bin' "$HOME/.bashrc")" = 1 ]; then
+  ok "the PATH line is added once"
+else
+  bad "PATH line count: $(grep -c 'dotfiles: ~/.local/bin' "$HOME/.profile" "$HOME/.bashrc")"
+fi
+
+h2=$work/home2
+mkdir -p "$h2/.config/nvim" "$h2/.local/bin"
+echo '-- mine' >"$h2/.config/nvim/init.lua"
+ln -s "$HOME/.local/bin/nvim" "$HOME/.local/bin/tree-sitter" "$h2/.local/bin/"
+ln -s "$HOME/.local/opt" "$h2/.local/opt"
+rc=0
+(cd "$repo" && HOME=$h2 sh install.sh install lazyvim) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "lazyvim where a config already exists"
+if [ "$(cat "$h2/.config/nvim/init.lua")" = "-- mine" ]; then ok "someone's own config is left alone"; else bad "own config changed"; fi
+
+# LazyVim really starts on this Neovim: plugins sync, and a Treesitter parser compiles.
+start=$(date +%s)
+rc=0
+PATH="$HOME/.local/bin:$PATH" timeout 600 nvim --headless "+Lazy! sync" +qa >"$out" 2>&1 || rc=$?
+status 0 "$rc" "nvim --headless +Lazy! sync"
+if [ -d "$HOME/.local/share/nvim/lazy/LazyVim" ]; then ok "LazyVim's plugins are installed"; else bad "no LazyVim plugin"; fi
+rc=0
+PATH="$HOME/.local/bin:$PATH" timeout 300 nvim --headless \
+  -c "lua require('nvim-treesitter').install({ 'lua' }):wait(300000)" -c qa >"$out" 2>&1 || rc=$?
+if [ -f "$HOME/.local/share/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
+echo "note: LazyVim start and parser took $(($(date +%s) - start)) s"
+
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
 cp -R "$src/." "$work/archive/dotfiles-main/"

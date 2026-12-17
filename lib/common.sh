@@ -174,11 +174,57 @@ download() {
   curl -fsSL --retry 3 -o "$2" "$1"
 }
 
+# fetch_checked URL SHA256 FILE: download URL to FILE and check its SHA-256. On a mismatch FILE is
+# removed. Pin every download this way: a version in the script and the release's checksum.
+fetch_checked() {
+  ensure_curl || return $?
+  if ! download "$1" "$3"; then
+    warn "could not download $1"
+    return 1
+  fi
+  if [ "$(sha256_of "$3")" != "$2" ]; then
+    rm -f "$3"
+    warn "${1##*/} does not match its checksum"
+    return 1
+  fi
+}
+
+# link_bin FILE: link FILE into ~/.local/bin under its own name, where items put the tools they
+# download, and make sure new shells have ~/.local/bin on PATH (see local_bin_on_path).
+link_bin() {
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$1" "$HOME/.local/bin/${1##*/}"
+  local_bin_on_path
+}
+
+# local_bin_on_path: add one guarded line to the shell profiles so new shells find ~/.local/bin:
+# ~/.profile and ~/.bashrc on Linux (login and non-login shells), ~/.zprofile on macOS. Appends
+# only; a profile that already has the line is left alone.
+local_bin_on_path() {
+  if [ "$DOTFILES_OS" = macos ]; then set -- "$HOME/.zprofile"; else set -- "$HOME/.profile" "$HOME/.bashrc"; fi
+  _lb_added=""
+  for _lb in "$@"; do
+    if [ -f "$_lb" ] && grep -qF "$DOTFILES_PATH_MARK" "$_lb"; then continue; fi
+    {
+      echo ""
+      echo "$DOTFILES_PATH_MARK"
+      # shellcheck disable=SC2016  # written to the profile as is, expanded when the shell starts
+      echo 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH"; export PATH ;; esac'
+    } >>"$_lb"
+    _lb_added="$_lb_added ${_lb#"$HOME"/}"
+  done
+  if [ -n "$_lb_added" ]; then
+    # shellcheck disable=SC2088  # the tilde is meant literally, as text for the user
+    info "~/.local/bin is now on PATH in new shells (added to:$_lb_added)"
+  fi
+}
+DOTFILES_PATH_MARK="# dotfiles: ~/.local/bin holds the commands its items install"
+
 # ensure_curl: make sure curl exists. Bare Debian/Ubuntu images ship without it.
 ensure_curl() {
   if have curl; then return 0; fi
   if [ "${DOTFILES_OS:-}" = debian ]; then
-    apt_install curl ca-certificates || return 1
+    apt_install curl ca-certificates || return $?
   fi
   have curl
 }

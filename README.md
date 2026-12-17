@@ -66,7 +66,18 @@ project, use the personal settings above instead.
 - On macOS, Homebrew is always installed first.
 - In the menu, ticking an item ticks what it needs and unticking it unticks them again. The line under
   the list shows each item's dependencies.
-- Nothing is ever uninstalled.
+- Nothing is ever uninstalled, and a config you already have is never replaced.
+- Tools downloaded on Linux go to `~/.local`; the installer adds `~/.local/bin` to PATH in your
+  shell profile, so open a new terminal after the first install.
+
+## Items
+
+| Item | What it sets up |
+|---|---|
+| `homebrew` | Homebrew (macOS, always) |
+| `neovim` | Neovim. On Linux, the official release in `~/.local`: apt's is too old. |
+| `lazyvim` | LazyVim's starter config, git, tree-sitter and a C compiler |
+| `neovim-config` | My Neovim config, on top of LazyVim (macOS) |
 
 ## Make it yours
 

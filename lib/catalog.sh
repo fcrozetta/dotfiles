@@ -23,6 +23,7 @@ conf_get() {
 }
 
 # catalog_names: print every item name, in alphabetical order.
+# catalog_names: every item name, sorted (the glob alone puts neovim-config/ before neovim/).
 catalog_names() {
   for _cn in "$DOTFILES_ITEMS"/*/item.conf; do
     if [ ! -f "$_cn" ]; then continue; fi
@@ -32,7 +33,7 @@ catalog_names() {
       '' | *[!a-z0-9-]*) warn "ignoring item folder with an invalid name: $_cn" ;;
       *) printf '%s\n' "$_cn" ;;
     esac
-  done
+  done | LC_ALL=C sort
 }
 
 # read_selection: print the item names in selection.txt (comments and blank lines ignored).

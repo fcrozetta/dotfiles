@@ -33,3 +33,28 @@ jobs:
         run: |
           sh install.sh list
           sh install.sh --dry-run
+      - name: install lazyvim for real
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          sh install.sh install lazyvim
+          nvim --version | head -1
+          tree-sitter --version
+          test -f ~/.config/nvim/init.lua
+          sh install.sh list
+          sh install.sh --dry-run install neovim-config
+
+  macos-neovim-config:
+    # Separate job: the formula pulls Node, Python and more, and its setup syncs plugins.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: install neovim-config for real
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          sh install.sh install neovim-config
+          readlink ~/.config/nvim
+          ls -d ~/.config/nvim.*
+          sh install.sh list

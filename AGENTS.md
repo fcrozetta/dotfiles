@@ -59,7 +59,23 @@ Optional scripts: `install-macos.sh`, `install-debian.sh`. They run after the pa
 `"$DOTFILES_ROOT/lib/common.sh"`. To skip instead of fail, print a `warn` saying why, then exit 3.
 
 An item with a script must set `check=`: without it, nothing can tell that the item is installed, so
-every unattended run would run its script again.
+every unattended run would run its script again. Checks run with `~/.local/bin` and Homebrew on PATH.
+
+Other `.sh` files in an item folder are helpers its scripts source, for example
+`items/lazyvim/starter.sh`, shared by both systems.
+
+Downloads and the user's files:
+
+- **Pin every download:** a version in the script and the release's SHA-256, fetched with
+  `fetch_checked URL SHA256 FILE`. Take the digests from the GitHub release.
+- **No root for user tools:** unpack releases to `~/.local/opt/<name>-<version>` and link the command
+  with `link_bin`, which puts it in `~/.local/bin` and adds one guarded PATH line to `~/.profile` and
+  `~/.bashrc` (Linux) or `~/.zprofile` (macOS), once.
+- **Never move or replace a config the user already has,** not even when updating: it may be their own
+  work. Install a default config only where none exists. When a tool's own setup would move a git
+  checkout aside, warn and exit 3 before installing anything.
+- An item needs `requires=homebrew` only when it has no `brew`/`cask` line but its script uses
+  Homebrew; with one, the dependency is added automatically.
 
 Item scripts can ask the user through the widgets, for example
 `email=$(ui_input "Your git email")`. With nobody at the terminal a widget returns its

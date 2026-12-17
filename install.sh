@@ -106,6 +106,15 @@ main() {
   DOTFILES_SELECTION=${DOTFILES_SELECTION:-$DOTFILES_ROOT/selection.txt}
   DOTFILES_DRY_RUN=${DOTFILES_DRY_RUN:-0}
   DOTFILES_RUN_DIR=$(mktemp -d)
+  # Tools that items put in ~/.local/bin, and Homebrew's, are on PATH for the whole run, so checks
+  # and later items find them. DOTFILES_USER_PATH keeps the user's own PATH for the hint in link_bin.
+  DOTFILES_USER_PATH=$PATH
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$HOME/.local/bin:$PATH" ;;
+  esac
+  if [ "$DOTFILES_OS" = macos ]; then brew_env 2>/dev/null || true; fi
+  export PATH DOTFILES_USER_PATH
   if [ -z "${DOTFILES_INTERACTIVE:-}" ]; then
     if detect_interactive; then DOTFILES_INTERACTIVE=1; else DOTFILES_INTERACTIVE=0; fi
   fi
