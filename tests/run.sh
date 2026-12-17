@@ -406,9 +406,10 @@ PATH="$HOME/.local/bin:$PATH" timeout 600 nvim --headless "+Lazy! sync" +qa >"$o
 status 0 "$rc" "nvim --headless +Lazy! sync"
 if [ -d "$HOME/.local/share/nvim/lazy/LazyVim" ]; then ok "LazyVim's plugins are installed"; else bad "no LazyVim plugin"; fi
 # The parser is built in a clean Neovim with only nvim-treesitter loaded: LazyVim installs its own
-# parsers at startup, and two installs of one parser collide. Its leftovers are cleared first.
+# parsers at startup, and two installs of one parser collide. Everything that startup left (the
+# whole site folder, where nvim-treesitter also records what is installed) is cleared first.
 if [ "$ts_ok" = 1 ]; then
-  rm -rf "$HOME/.cache/nvim" "$HOME/.local/share/nvim/site/parser"
+  rm -rf "$HOME/.cache/nvim" "$HOME/.local/share/nvim/site"
   rc=0
   PATH="$HOME/.local/bin:$PATH" timeout 300 nvim --headless --clean \
     --cmd "set rtp^=$HOME/.local/share/nvim/lazy/nvim-treesitter" \
