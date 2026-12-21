@@ -489,7 +489,7 @@ rc=0
 status 0 "$rc" "install fira-code"
 if find /usr/share/fonts -name 'FiraCode-*' | grep -q .; then ok "Fira Code comes from apt"; else bad "no Fira Code under /usr/share/fonts"; fi
 nf="$HOME/.local/share/fonts/FiraCodeNerdFont"
-if [ -f "$nf/FiraCodeNerdFontMono-Regular.ttf" ]; then ok "FiraCode Nerd Font Mono is installed"; else bad "nerd font: $(ls "$nf" 2>&1 | head -5)"; fi
+if [ -f "$nf/FiraCodeNerdFontMono-Regular.ttf" ]; then ok "FiraCode Nerd Font Mono is installed"; else bad "nerd font: $(find "$nf" -maxdepth 1 2>&1 | head -5)"; fi
 rc=0
 (cd "$repo" && DOTFILES_GUI=1 sh install.sh install fira-code) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "update fira-code"
