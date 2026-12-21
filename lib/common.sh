@@ -151,6 +151,24 @@ brew_env() {
 
 # brew_install [--cask] NAME...: install missing formulae (or casks). With DOTFILES_UPDATE=1 it
 # upgrades the installed ones. Tap formulae (user/tap/name) add their tap automatically.
+# brew_has formula|cask NAME: Homebrew has NAME (a tap prefix is ignored). Homebrew is asked once
+# per run, and brew_install forgets the answer; outside a run it is asked every time.
+brew_has() {
+  if [ -z "${DOTFILES_RUN_DIR:-}" ]; then
+    brew list "--$1" --versions "${2##*/}" >/dev/null 2>&1
+    return
+  fi
+  _bh_f="$DOTFILES_RUN_DIR/brew-$1.list"
+  if [ ! -f "$_bh_f" ]; then
+    if ! brew list "--$1" -1 >"$_bh_f.new" 2>/dev/null; then
+      rm -f "$_bh_f.new"
+      return 1
+    fi
+    mv "$_bh_f.new" "$_bh_f"
+  fi
+  grep -qx -- "${2##*/}" "$_bh_f"
+}
+
 brew_install() {
   _bi_kind=--formula
   if [ "${1:-}" = --cask ]; then
@@ -161,6 +179,7 @@ brew_install() {
     warn "Homebrew is not installed"
     return 1
   fi
+  if [ -n "${DOTFILES_RUN_DIR:-}" ]; then rm -f "$DOTFILES_RUN_DIR"/brew-*.list; fi
   for _bi in "$@"; do
     if brew list "$_bi_kind" --versions "${_bi##*/}" >/dev/null 2>&1; then
       if [ "${DOTFILES_UPDATE:-0}" = 1 ]; then run brew upgrade "$_bi_kind" "$_bi" || return 1; fi
@@ -195,11 +214,12 @@ fetch_checked() {
   fi
 }
 
-# link_bin FILE: link FILE into ~/.local/bin under its own name, where items put the tools they
+# link_bin FILE [NAME]: link FILE into ~/.local/bin under its own name, where items put the tools they
 # download, and make sure new shells have ~/.local/bin on PATH (see local_bin_on_path).
+# With NAME, the link gets that name (for example fdfind linked as fd).
 link_bin() {
   mkdir -p "$HOME/.local/bin"
-  ln -sfn "$1" "$HOME/.local/bin/${1##*/}"
+  ln -sfn "$1" "$HOME/.local/bin/${2:-${1##*/}}"
   local_bin_on_path
 }
 

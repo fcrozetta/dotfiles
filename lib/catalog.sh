@@ -4,22 +4,42 @@
 # Each item is a folder: items/<name>/item.conf, plus optional install-<os>.sh scripts.
 # item.conf is read with awk, never sourced, so it can only hold data.
 
-# conf_get ITEM KEY: print the value of KEY in items/ITEM/item.conf (empty when unset).
+# catalog_load: read every item.conf once, with one awk, into shell variables _c_<item>_<key> ('-'
+# in names becomes '_'). Values are single-quoted for eval, so item.conf still only holds data.
 # shellcheck disable=SC2153  # DOTFILES_ITEMS is set by install.sh
-conf_get() {
-  awk -v k="$2" '
+catalog_load() {
+  _cl_code=$(awk '
+    FNR == 1 { n = FILENAME; sub(/\/item\.conf$/, "", n); sub(/.*\//, "", n); gsub(/-/, "_", n) }
     /^[ \t]*#/ || /^[ \t]*$/ { next }
+    n !~ /^[a-z0-9_]+$/ { next }
     {
       i = index($0, "=")
       if (i == 0) next
       key = substr($0, 1, i - 1)
       gsub(/^[ \t]+|[ \t]+$/, "", key)
-      if (key != k) next
+      if (key !~ /^[a-z_]+$/) next
       val = substr($0, i + 1)
       gsub(/^[ \t]+|[ \t]+$/, "", val)
-    }
-    END { print val }
-  ' "$DOTFILES_ITEMS/$1/item.conf"
+      gsub(/\047/, "\047\\\047\047", val)
+      printf "_c_%s_%s=\047%s\047\n", n, key, val
+    }' "$DOTFILES_ITEMS"/*/item.conf 2>/dev/null)
+  eval "$_cl_code"
+  _catalog_loaded=1
+}
+
+# conf_get ITEM KEY: print the value of KEY in items/ITEM/item.conf (empty when unset; the last
+# line wins). No process is started: a full list or menu asks this hundreds of times.
+conf_get() {
+  if [ -z "${_catalog_loaded:-}" ]; then catalog_load; fi
+  case $1$2 in '' | *[!a-z0-9_-]*) return 0 ;; esac
+  _cg_n=$1 _cg_v=""
+  while :; do
+    case $_cg_n in
+      *-*) _cg_v="$_cg_v${_cg_n%%-*}_"; _cg_n=${_cg_n#*-} ;;
+      *) _cg_v="$_cg_v$_cg_n"; break ;;
+    esac
+  done
+  eval "printf '%s\\n' \"\${_c_${_cg_v}_$2:-}\""
 }
 
 # catalog_names: print every item name, in alphabetical order.
@@ -79,6 +99,7 @@ item_fits() {
     case $_if_need in
       gui)
         if ! has_gui; then echo "needs a graphical desktop"; return 1; fi ;;
+      root) ;; # the admin password: whether this run can ask for it is checked by install_run
       *)
         echo "needs '$_if_need', which this installer does not know"; return 1 ;;
     esac
@@ -99,11 +120,11 @@ item_installed() {
     macos)
       brew_env 2>/dev/null || return 1
       for _ii_p in $(conf_get "$1" brew); do
-        brew list --formula --versions "${_ii_p##*/}" >/dev/null 2>&1 || return 1
+        brew_has formula "$_ii_p" || return 1
         _ii_found=1
       done
       for _ii_p in $(conf_get "$1" cask); do
-        brew list --cask --versions "$_ii_p" >/dev/null 2>&1 || return 1
+        brew_has cask "$_ii_p" || return 1
         _ii_found=1
       done
       ;;
@@ -230,6 +251,13 @@ install_run() {
         continue
       fi
     fi
+    case " $(conf_get "$_n" needs) " in
+      *" root "*)
+        if ! dry_run && ! can_root; then
+          skip "$_n" "it asks for the admin password (sudo), and nobody is here to type it"
+          continue
+        fi ;;
+    esac
     if install_item "$_n" "$_upd"; then
       _ok="$_ok$_n "
       if [ "$_upd" = 1 ]; then _updated="$_updated $_n"; else _new="$_new $_n"; fi

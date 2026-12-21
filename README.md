@@ -85,6 +85,12 @@ project, use the personal settings above instead.
 | `kitty-config` | My kitty config: theme, kittens, tab colors (macOS). Keeps what `kitty.conf` already has. |
 | `fira-code` | Fira Code and FiraCode Nerd Font (needs a desktop). |
 
+Then one item per command-line tool and app I use, in the categories `cli`, `terminal`, `editor`,
+`git`, `containers`, `kubernetes`, `cloud`, `dev`, `data`, `media` and `apps`. `./install.sh list`
+shows them all. Most are macOS only, from Homebrew; the ones Ubuntu's apt has as the same program
+install on Ubuntu too. They install the program only: setting it up (start Colima, configure
+dnsmasq, add direnv's shell hook) is up to you.
+
 The menu groups items by category, as a tree: tick a category to tick everything in it, then untick
 what you don't want.
 
@@ -108,7 +114,8 @@ The full format is in [AGENTS.md](AGENTS.md#item-format).
 ## Tests
 
 `sh tests/docker.sh` runs shellcheck and the test suite on Ubuntu 24.04 (native and amd64),
-in Docker.
+in Docker. `sh tests/catalog.sh` checks the catalog without installing anything: every item has
+a way to install on each OS it claims, and every Homebrew (on a Mac) or apt (on Ubuntu) name exists.
 
 ## License
 

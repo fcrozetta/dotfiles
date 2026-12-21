@@ -1,0 +1,92 @@
+#!/bin/sh
+# Checks the catalog (items/) without installing anything:
+#   - each item has a valid name, a description (no '|') and a category;
+#   - each OS it claims has a way to install it: a brew or cask line or install-macos.sh for macos,
+#     an apt line or install-ubuntu.sh for ubuntu (an empty os means both);
+#   - needs and requires name things that exist, and an item with a script has a check;
+#   - on a Mac with Homebrew, every brew and cask name exists, and casks that run a .pkg installer
+#     (it asks for the admin password) say needs=root; with apt-get, every apt name exists.
+# Run it from anywhere: sh tests/catalog.sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+DOTFILES_ROOT=$root
+DOTFILES_ITEMS="$root/items"
+export DOTFILES_ROOT DOTFILES_ITEMS
+. "$root/lib/common.sh"
+. "$root/lib/catalog.sh"
+
+fail=0
+bad() {
+  echo "FAIL  $*"
+  fail=$((fail + 1))
+}
+
+for dir in "$root"/items/*/; do
+  n=$(basename "$dir")
+  case $n in *[!a-z0-9-]*) bad "$n: names use only a-z, 0-9 and -" ;; esac
+  desc=$(conf_get "$n" description)
+  if [ -z "$desc" ]; then bad "$n: no description"; fi
+  case $desc in *'|'*) bad "$n: '|' in the description" ;; esac
+  if [ -z "$(conf_get "$n" category)" ]; then bad "$n: no category"; fi
+  os=$(conf_get "$n" os)
+  for o in ${os:-macos ubuntu}; do
+    case $o in
+      macos)
+        if [ -z "$(conf_get "$n" brew)$(conf_get "$n" cask)" ] && [ ! -f "$dir/install-macos.sh" ]; then
+          bad "$n: claims macos, but has no brew or cask line and no install-macos.sh"
+        fi ;;
+      ubuntu)
+        if [ -z "$(conf_get "$n" apt)" ] && [ ! -f "$dir/install-ubuntu.sh" ]; then
+          bad "$n: claims ubuntu, but has no apt line and no install-ubuntu.sh"
+        fi ;;
+      *) bad "$n: unknown os '$o'" ;;
+    esac
+  done
+  for need in $(conf_get "$n" needs); do
+    case $need in gui | root) ;; *) bad "$n: unknown need '$need'" ;; esac
+  done
+  for req in $(conf_get "$n" requires); do
+    if [ ! -f "$root/items/$req/item.conf" ]; then bad "$n: requires '$req', which is not an item"; fi
+  done
+  if ls "$dir"install-*.sh >/dev/null 2>&1 && [ -z "$(conf_get "$n" check)" ]; then
+    bad "$n: has a script but no check="
+  fi
+done
+
+if [ "$(uname -s)" = Darwin ] && brew_env 2>/dev/null; then
+  export HOMEBREW_NO_AUTO_UPDATE=1
+  for n in $(catalog_names); do
+    for f in $(conf_get "$n" brew) $(conf_get "$n" cask); do
+      case $f in */*/*) brew tap "${f%/*}" >/dev/null 2>&1 || bad "$n: cannot tap ${f%/*}" ;; esac
+    done
+  done
+  for n in $(catalog_names); do
+    for f in $(conf_get "$n" brew); do
+      if ! brew info --json=v2 --formula "$f" >/dev/null 2>&1; then bad "$n: no Homebrew formula '$f'"; fi
+    done
+    for c in $(conf_get "$n" cask); do
+      if ! json=$(brew info --json=v2 --cask "$c" 2>/dev/null); then
+        bad "$n: no Homebrew cask '$c'"
+        continue
+      fi
+      case $json in
+        *'"pkg"'*)
+          case " $(conf_get "$n" needs) " in
+            *" root "*) ;;
+            *) bad "$n: cask '$c' runs a .pkg installer (it asks for the admin password), so set needs=root" ;;
+          esac ;;
+      esac
+    done
+  done
+  echo "checked the Homebrew names"
+elif have apt-cache; then
+  for n in $(catalog_names); do
+    for p in $(conf_get "$n" apt); do
+      if ! apt-cache show "$p" >/dev/null 2>&1; then bad "$n: no apt package '$p'"; fi
+    done
+  done
+  echo "checked the apt names"
+fi
+
+echo "# catalog: $fail problems"
+[ "$fail" -eq 0 ]

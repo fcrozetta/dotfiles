@@ -47,7 +47,7 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 | `description` | One line for the menu. No `\|` or tabs: the menu drops `\|`. |
 | `category` | One word, for example `editor`, `terminal`, `font`. The menus show a tree: a row per category with its items under it, and ticking the category ticks them all. `list` is grouped by it too. |
 | `os` | Space-separated: `macos`, `ubuntu` (Ubuntu and its derivatives; Debian runs as `ubuntu`, untested). Empty means every OS. |
-| `needs` | Space-separated machine needs. Today only `gui`. |
+| `needs` | Space-separated machine needs: `gui` (a desktop; without one the item is n/a), `root` (it asks for the admin password, for example a cask that runs a `.pkg` installer; a run with nobody at the terminal skips it). |
 | `requires` | Items to install first. List direct requirements only; the installer follows the chain. |
 | `always` | `yes`: installed on every run on its OS, never shown in menus. |
 | `brew`, `cask` | Homebrew formulae and casks (macOS). Tap formulae (`user/tap/name`) work. |
@@ -75,7 +75,7 @@ Downloads and the user's files:
 - **Pin every download:** a version in the script and the release's SHA-256, fetched with
   `fetch_checked URL SHA256 FILE`. Take the digests from the GitHub release.
 - **No root for user tools:** unpack releases to `~/.local/opt/<name>-<version>` and link the command
-  with `link_bin`, which puts it in `~/.local/bin` and adds one guarded PATH line to `~/.profile` and
+  with `link_bin FILE [NAME]`, which puts it in `~/.local/bin` and adds one guarded PATH line to `~/.profile` and
   `~/.bashrc` (Linux) or `~/.zprofile` (macOS), once.
 - **Never lose a config the user already has,** not even when updating: it may be their own work.
   Install a default config only where none exists. If a tool's own setup replaces a config, it must
@@ -85,6 +85,21 @@ Downloads and the user's files:
   Homebrew; with one, the dependency is added automatically. Not for an item that also runs on
   Linux (`requires=homebrew` would block it there): Homebrew is installed first on every Mac anyway,
   as `items/kitty` relies on.
+
+Tool items (one package each):
+
+- **apt only for the same program:** Ubuntu's `yq` is a different tool from Homebrew's, and its
+  ImageMagick is version 6, so those items are `os=macos`. When apt only renames the command
+  (`fdfind`, `batcat`), an `install-ubuntu.sh` links it under the usual name with
+  `link_bin FILE NAME`.
+- **Not tested on Ubuntu? Then `os=macos`.** An item claiming an OS must have a way to install
+  there; `sh tests/catalog.sh` fails otherwise, and CI runs it on both systems.
+- **Casks that run a `.pkg`** ask for the admin password: set `needs=root`. The catalog check reads
+  the cask's artifacts and fails when it is missing.
+- **When Homebrew renames or moves a package** (the Azure CLI went from formula to cask), the old
+  one may still be on the Mac and hold the same paths. Install through a script that leaves the
+  old one alone with a warning, as `items/azure-cli` does.
+- CI installs only a few real items; the rest are checked by name.
 
 Item scripts can ask the user through the widgets, for example
 `email=$(ui_input "Your git email")`. With nobody at the terminal a widget returns its

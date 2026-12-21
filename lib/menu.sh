@@ -25,8 +25,12 @@ deps_file() {
 }
 
 # item_label NAME EXTRA: the text shown for an item. '|' separates label and value in lib/ui.sh.
+# Names are padded to the longest name in the catalog, so descriptions line up.
 item_label() {
-  printf '%-16s %s%s' "$1" "$(conf_get "$1" description)" "$2" | tr -d '|'
+  if [ -z "${_il_w:-}" ]; then
+    _il_w=$(catalog_names | awk '{ if (length($0) > w) w = length($0) } END { print w + 1 }')
+  fi
+  printf "%-${_il_w}s %s%s" "$1" "$(conf_get "$1" description)" "$2" | tr -d '|'
 }
 
 # menu_tree ROWS GROUPS: ROWS holds "name<TAB>label" lines. Prints the menu lines ("label|value"):

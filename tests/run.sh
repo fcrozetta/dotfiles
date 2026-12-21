@@ -498,6 +498,19 @@ rc=0
 (cd "$repo" && DOTFILES_GUI=1 sh install.sh list) >"$out" 2>&1 || rc=$?
 has_re "^fira-code +any +installed" "list shows fira-code installed"
 
+echo "## Real items: fd and bat (Ubuntu's packages call them fdfind and batcat)"
+rc=0
+(cd "$repo" && sh install.sh install fd bat) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "install fd and bat"
+for t in fd bat; do
+  if "$HOME/.local/bin/$t" --version >/dev/null 2>&1; then ok "$t runs under its usual name"; else bad "$t: $(ls -l "$HOME/.local/bin/$t" 2>&1)"; fi
+done
+rc=0
+(cd "$repo" && sh install.sh list) >"$out" 2>&1 || rc=$?
+has_re "^fd +any +installed" "list shows fd installed"
+has_re "^bat +any +installed" "list shows bat installed"
+has_re "^yq +macos +n/a" "a macOS-only tool is n/a on Ubuntu"
+
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
 cp -R "$src/." "$work/archive/dotfiles-main/"

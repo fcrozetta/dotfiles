@@ -123,6 +123,9 @@ main() {
     if detect_interactive; then DOTFILES_INTERACTIVE=1; else DOTFILES_INTERACTIVE=0; fi
   fi
   export DOTFILES_ROOT DOTFILES_OS DOTFILES_ARCH DOTFILES_ITEMS DOTFILES_DRY_RUN DOTFILES_RUN_DIR DOTFILES_INTERACTIVE
+  # Read the catalog once, here in the main shell: conf_get runs in $(...) subshells, which would
+  # each load it again.
+  catalog_load
   trap 'rm -rf "$DOTFILES_RUN_DIR"' EXIT
   trap 'exit 130' INT TERM
 

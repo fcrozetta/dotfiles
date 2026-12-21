@@ -17,44 +17,25 @@
 #
 # $UI_PICK_DIR holds: list (value<TAB>label, in menu order), deps (name dep...), groups (group
 # member...), skip, selected, notes, and auto: the items ticked only because something needed them
-# (this file is the helper's memory).
+# (this file is the helper's memory between keys).
+#
+# Each key runs this script once, so it starts few processes: the sets live in shell variables
+# (space-separated, with a space at each end: " a b "), and awk runs once per question.
 set -eu
 d=$UI_PICK_DIR
 cmd=$1
 shift
 
-# pos NAME: the line of NAME in the menu, or nothing when it is not offered.
-pos() {
-  awk -F'\t' -v n="$1" '$1 == n { print NR; exit }' "$d/list"
-}
+offered=" $(cut -f1 "$d/list" | tr '\n' ' ') "
+skips=" $(tr '\n' ' ' <"$d/skip") "
+gnames=" $(awk '{ printf "%s ", $1 }' "$d/groups") "
+auto=" $(tr '\n' ' ' <"$d/auto") "
 
-# needs NAME: everything NAME needs, nearest first, each once.
-needs() {
-  awk -v want="$1" '
-    { deps[$1] = ""; for (i = 2; i <= NF; i++) deps[$1] = deps[$1] " " $i }
-    function visit(n,   k, i, p) {
-      k = split(deps[n], p, " ")
-      for (i = 1; i <= k; i++) if (!(p[i] in seen)) { seen[p[i]] = 1; print p[i]; visit(p[i]) }
-    }
-    END { seen[want] = 1; visit(want) }' "$d/deps"
-}
-
-# drop NAME: NAME is no longer in auto.
-drop() {
-  grep -vx -- "$1" "$d/auto" >"$d/auto.new" || true
-  mv "$d/auto.new" "$d/auto"
-}
-
-is_auto() { grep -qx -- "$1" "$d/auto"; }
-skipped() { grep -qx -- "$1" "$d/skip"; }
-is_group() { awk -v n="$1" '$1 == n { f = 1 } END { exit !f }' "$d/groups"; }
-members() { awk -v n="$1" '$1 == n { for (i = 2; i <= NF; i++) print $i }' "$d/groups"; }
-
-# Sets are space-separated names with a space at each end: " a b ".
 has() {
   case $1 in *" $2 "*) return 0 ;; esac
   return 1
 }
+# remove SET NAME: print SET without NAME.
 remove() {
   _r=" "
   for _x in $1; do
@@ -62,90 +43,112 @@ remove() {
   done
   echo "$_r"
 }
+skipped() { has "$skips" "$1"; }
+is_group() { has "$gnames" "$1"; }
+is_auto() { has "$auto" "$1"; }
+add_auto() { if ! is_auto "$1"; then auto="$auto$1 "; fi; }
+drop() { auto=$(remove "$auto" "$1"); }
+save_auto() {
+  for _x in $auto; do echo "$_x"; done >"$d/auto"
+}
 
-# hand SET: the items in SET that were ticked by hand (not group rows, not auto).
+# needs NAME...: everything the NAMEs need, each once, nearest first. With several NAMEs, the NAMEs
+# themselves are left out.
+needs() {
+  awk -v want="$*" '
+    { deps[$1] = ""; for (i = 2; i <= NF; i++) deps[$1] = deps[$1] " " $i }
+    function visit(n,   k, i, p) {
+      k = split(deps[n], p, " ")
+      for (i = 1; i <= k; i++) if (!(p[i] in seen)) { seen[p[i]] = 1; print p[i]; visit(p[i]) }
+    }
+    END {
+      k = split(want, w, " ")
+      for (i = 1; i <= k; i++) seen[w[i]] = 1
+      for (i = 1; i <= k; i++) visit(w[i])
+    }' "$d/deps"
+}
+
+# hand SET: sets _hand to the items in SET that were ticked by hand (not group rows, not auto).
 hand() {
+  _hand=""
   for _h in $1; do
     if is_group "$_h" || is_auto "$_h"; then continue; fi
-    echo "$_h"
+    _hand="$_hand $_h"
   done
 }
 
-# with_needs SET NAME: SET plus what NAME needs that is offered and not skipped; those go to auto.
+# with_needs NAME: add to new what NAME needs that is offered and not skipped, as auto.
 with_needs() {
-  _w=$1
-  for _n in $(needs "$2"); do
-    if skipped "$_n" || has "$_w" "$_n" || [ -z "$(pos "$_n")" ]; then continue; fi
-    _w="$_w$_n "
-    echo "$_n" >>"$d/auto"
+  for _n in $(needs "$1"); do
+    if skipped "$_n" || has "$new" "$_n" || ! has "$offered" "$_n"; then continue; fi
+    new="$new$_n "
+    add_auto "$_n"
   done
-  echo "$_w"
 }
 
-# prune SET: SET without the auto items that no item ticked by hand needs any more.
+# prune: take out of new the auto items that no item ticked by hand needs any more.
 prune() {
-  _p=$1
-  _keep=" "
-  for _h in $(hand "$_p"); do _keep="$_keep$_h $(needs "$_h" | tr '\n' ' ')"; done
-  for _t in $_p; do
+  hand "$new"
+  # shellcheck disable=SC2086  # one name per word
+  _keep=" $_hand $(if [ -n "$_hand" ]; then needs $_hand | tr '\n' ' '; fi) "
+  for _t in $new; do
     if ! is_auto "$_t" || has "$_keep" "$_t"; then continue; fi
-    _p=$(remove "$_p" "$_t")
+    new=$(remove "$new" "$_t")
     drop "$_t"
   done
-  echo "$_p"
 }
 
-# sync_groups SET: SET with each group row ticked exactly when all of its items not in skip are.
+# sync_groups: tick each group row in new exactly when all of its items not in skip are.
 sync_groups() {
-  _s=$1
   while read -r _g _ms; do
     _all=1 _any=0
     for _m in $_ms; do
       if skipped "$_m"; then continue; fi
       _any=1
-      if ! has "$_s" "$_m"; then _all=0; break; fi
+      if ! has "$new" "$_m"; then _all=0; break; fi
     done
     if [ "$_any" = 1 ] && [ "$_all" = 1 ]; then
-      if ! has "$_s" "$_g"; then _s="$_s$_g "; fi
+      if ! has "$new" "$_g"; then new="$new$_g "; fi
     else
-      _s=$(remove "$_s" "$_g")
+      new=$(remove "$new" "$_g")
     fi
   done <"$d/groups"
-  echo "$_s"
 }
 
-# emit OLD NEW CUR: the fzf actions that turn the ticks OLD into NEW, ending on CUR's line.
+# emit OLD NEW LAST: the fzf actions that turn the ticks OLD into NEW, then LAST (an action).
+# LAST may name a row as pos(=NAME). Prints nothing when nothing changes and LAST is empty.
 emit() {
-  _a=""
-  for _x in $2; do
-    if has "$1" "$_x"; then continue; fi
-    _p=$(pos "$_x")
-    if [ -n "$_p" ]; then _a="$_a+pos($_p)+select"; fi
-  done
-  for _x in $1; do
-    if has "$2" "$_x"; then continue; fi
-    _p=$(pos "$_x")
-    if [ -n "$_p" ]; then _a="$_a+pos($_p)+deselect"; fi
-  done
-  if [ -n "$_a" ]; then echo "${_a#+}+pos($(pos "$3"))"; fi
+  {
+    for _x in $2; do if ! has "$1" "$_x"; then echo "$_x select"; fi; done
+    for _x in $1; do if ! has "$2" "$_x"; then echo "$_x deselect"; fi; done
+  } | awk -v list="$d/list" -v last="$3" '
+    BEGIN { while ((getline l < list) > 0) { split(l, f, "\t"); p[f[1]] = ++n } }
+    ($1 in p) { s = s "+pos(" p[$1] ")+" $2 }
+    END {
+      if (last ~ /^pos\(=/) { name = substr(last, 6, length(last) - 6); last = (name in p) ? "pos(" p[name] ")" : "" }
+      if (s != "" && last != "") print substr(s, 2) "+" last
+      else if (s != "") print substr(s, 2)
+      else if (last != "" && last !~ /^pos\(/) print last
+    }'
 }
 
 case $cmd in
   preselect)
     # A saved selection lists dependencies too; those needed by another selected item count as auto,
     # so unticking what needed them unticks them as well.
-    needed=$(while IFS= read -r n; do needs "$n"; done <"$d/selected")
-    for n in $needed; do
-      if grep -qx -- "$n" "$d/selected"; then echo "$n"; fi
-    done | sort -u >"$d/auto"
+    auto=" "
+    while IFS= read -r n; do
+      for m in $(needs "$n"); do
+        if grep -qx -- "$m" "$d/selected"; then add_auto "$m"; fi
+      done
+    done <"$d/selected"
+    save_auto
     new=" "
     while IFS= read -r n; do
-      if [ -n "$n" ] && [ -n "$(pos "$n")" ]; then new="$new$n "; fi
+      if [ -n "$n" ] && has "$offered" "$n"; then new="$new$n "; fi
     done <"$d/selected"
-    new=$(sync_groups "$new")
-    acts=""
-    for n in $new; do acts="$acts+pos($(pos "$n"))+select"; done
-    echo "${acts#+}${acts:++}first"
+    sync_groups
+    emit " " "$new" first
     ;;
 
   tick)
@@ -155,44 +158,47 @@ case $cmd in
     if [ "${FZF_SELECT_COUNT:-0}" -gt 0 ]; then old=" $* "; else old=" "; fi
     new=$old
     if is_group "$cur"; then
+      _ms=$(awk -v n="$cur" '$1 == n { for (i = 2; i <= NF; i++) printf "%s ", $i }' "$d/groups")
       if has "$old" "$cur"; then
         # Ticked: tick every item in the group, as if by hand, and what they need.
-        for m in $(members "$cur"); do
+        for m in $_ms; do
           if skipped "$m"; then continue; fi
           drop "$m"
           if ! has "$new" "$m"; then new="$new$m "; fi
-          new=$(with_needs "$new" "$m")
+          with_needs "$m"
         done
       else
-        for m in $(members "$cur"); do new=$(remove "$new" "$m"); done
+        for m in $_ms; do new=$(remove "$new" "$m"); done
         # Keep the items that an item ticked outside the group still needs.
-        for h in $(hand "$new"); do
-          for n in $(needs "$h"); do
+        hand "$new"
+        if [ -n "$_hand" ]; then
+          # shellcheck disable=SC2086  # one name per word
+          for n in $(needs $_hand); do
             if has "$old" "$n" && ! has "$new" "$n"; then
               new="$new$n "
-              echo "$n" >>"$d/auto"
+              add_auto "$n"
             fi
           done
-        done
-        new=$(prune "$new")
+        fi
+        prune
       fi
     elif has "$old" "$cur"; then
       # Ticked by hand, so it stays when what needed it goes.
       drop "$cur"
-      new=$(with_needs "$new" "$cur")
+      with_needs "$cur"
     else
       # Unticked. Tick it again if a ticked item needs it.
-      for t in $old; do
-        if needs "$t" | grep -qx -- "$cur"; then
-          echo "select"
-          exit 0
-        fi
-      done
+      # shellcheck disable=SC2086  # one name per word
+      if [ -n "${old# }" ] && needs $old | grep -qx -- "$cur"; then
+        echo "select"
+        exit 0
+      fi
       drop "$cur"
-      new=$(prune "$new")
+      prune
     fi
-    new=$(sync_groups "$new")
-    emit "$old" "$new" "$cur"
+    sync_groups
+    save_auto
+    emit "$old" "$new" "pos(=$cur)"
     ;;
 
   enter)
@@ -202,8 +208,13 @@ case $cmd in
   preview)
     name=$1
     if is_group "$name"; then
-      echo "items:     $(members "$name" | awk '{ s = s (NR > 1 ? ", " : "") $0 } END { print s }')"
-      echo "Ticking it ticks them all (except installed ones); then untick what you do not want."
+      awk -v n="$name" -v sf="$d/skip" '
+        BEGIN { while ((getline l < sf) > 0) if (l != "") s[l] = 1 }
+        $1 == n {
+          for (i = 2; i <= NF; i++) { t = t (i > 2 ? ", " : "") $i; if ($i in s) k++ }
+          print "items:     " t
+          print "installed: " k + 0 " of " NF - 1 ". Ticking the row ticks the others; then untick what you do not want."
+        }' "$d/groups"
       exit 0
     fi
     chain=$(needs "$name" | awk '{ s = s (NR > 1 ? " → " : "") $0 } END { print s }')
