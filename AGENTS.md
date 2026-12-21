@@ -81,7 +81,9 @@ Downloads and the user's files:
   keep the old one (for example `nvim-config-setup` moves it to `~/.config/nvim.<timestamp>`), and a
   git checkout is left alone: warn and exit 3 before installing anything.
 - An item needs `requires=homebrew` only when it has no `brew`/`cask` line but its script uses
-  Homebrew; with one, the dependency is added automatically.
+  Homebrew; with one, the dependency is added automatically. Not for an item that also runs on
+  Linux (`requires=homebrew` would block it there): Homebrew is installed first on every Mac anyway,
+  as `items/kitty` relies on.
 
 Item scripts can ask the user through the widgets, for example
 `email=$(ui_input "Your git email")`. With nobody at the terminal a widget returns its
