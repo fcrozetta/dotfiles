@@ -53,6 +53,20 @@ jobs:
           kitty --version
           sh install.sh list > list.txt
           grep -E '^kitty +any +installed' list.txt
+      - name: install kitty-config for real, twice, over an existing kitty.conf
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          mkdir -p ~/.config/kitty
+          echo 'font_size 13' > ~/.config/kitty/kitty.conf
+          sh install.sh install kitty-config
+          sh install.sh install kitty-config
+          cat ~/.config/kitty/kitty.conf
+          grep -qx 'font_size 13' ~/.config/kitty/kitty.conf
+          test "$(grep -cx '# BEGIN_KITTY_CONFIG' ~/.config/kitty/kitty.conf)" = 1
+          grep -qx "include $(brew --prefix)/opt/kitty-config/share/kitty-config/base.conf" ~/.config/kitty/kitty.conf
+          sh install.sh list > list.txt
+          grep -E '^kitty-config +macos +installed' list.txt
 
   macos-neovim-config:
     # Separate job: the formula pulls Node, Python and more, and its setup syncs plugins.

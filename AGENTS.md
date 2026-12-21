@@ -44,7 +44,7 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 
 | Key | Meaning |
 |---|---|
-| `description` | One line for the menu. No `,` or `\|`. |
+| `description` | One line for the menu. No `\|` or tabs: the menu drops `\|`. |
 | `os` | Space-separated: `macos`, `ubuntu` (Ubuntu and its derivatives; Debian runs as `ubuntu`, untested). Empty means every OS. |
 | `needs` | Space-separated machine needs. Today only `gui`. |
 | `requires` | Items to install first. List direct requirements only; the installer follows the chain. |
