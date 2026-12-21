@@ -275,24 +275,28 @@ ui_secret() {
   ) || { ui_msg warn "cancelled"; return 3; }
 }
 
-# ui_pick [--header TEXT] [--default "V..."] [--selected "V..."] [--deps FILE] [--skip "V..."]
-#         [--notes FILE] ITEM...
+# ui_pick [--header TEXT] [--default "V..."] [--selected "V..."] [--deps FILE] [--groups FILE]
+#         [--skip "V..."] [--notes FILE] ITEM...
 #   Prints the ticked values, one per line, or nothing.
 #   --selected  values ticked when the menu opens
 #   --default   the answer when nobody is at the terminal
 #   --deps      lines "name dep...": direct dependencies. Ticking an item ticks everything it needs
 #               that is in the list; unticking it unticks them again, unless an item ticked by hand
 #               still needs them. Unticking an item that a ticked item needs is undone.
+#   --groups    lines "group member...": the group's own row is one of the ITEMs. Ticking it ticks
+#               every member; unticking it unticks them. It shows ticked while all members are.
+#               Group values are never printed.
 #   --skip      values never ticked automatically (for example, items already installed)
 #   --notes     lines "name<TAB>text", shown under the list for the highlighted item
 ui_pick() {
-  _up_header="" _up_default="" _up_selected="" _up_deps="" _up_skip="" _up_notes=""
+  _up_header="" _up_default="" _up_selected="" _up_deps="" _up_groups="" _up_skip="" _up_notes=""
   while [ $# -gt 1 ]; do
     case $1 in
       --header) _up_header=$2; shift 2 ;;
       --default) _up_default=$2; shift 2 ;;
       --selected) _up_selected=$2; shift 2 ;;
       --deps) _up_deps=$2; shift 2 ;;
+      --groups) _up_groups=$2; shift 2 ;;
       --skip) _up_skip=$2; shift 2 ;;
       --notes) _up_notes=$2; shift 2 ;;
       *) break ;;
@@ -305,13 +309,17 @@ ui_pick() {
     return
   fi
   if [ -n "${DOTFILES_UI_ANSWERS:-}" ]; then
-    { ui_lines "$@"; echo "SELECTED: $_up_selected"; echo "SKIP: $_up_skip"; } | ui_standin pick "$_up_header"
-    return
+    _up_rc=0
+    _up_out=$({ ui_lines "$@"; echo "SELECTED: $_up_selected"; echo "SKIP: $_up_skip"; } |
+      ui_standin pick "$_up_header") || _up_rc=$?
+    if [ -n "$_up_out" ]; then printf '%s\n' "$_up_out" | ui_drop_groups "$_up_groups"; fi
+    return "$_up_rc"
   fi
   UI_PICK_DIR=$(mktemp -d)
   export UI_PICK_DIR
   ui_lines "$@" >"$UI_PICK_DIR/list"
   if [ -n "$_up_deps" ]; then cp "$_up_deps" "$UI_PICK_DIR/deps"; else : >"$UI_PICK_DIR/deps"; fi
+  if [ -n "$_up_groups" ]; then cp "$_up_groups" "$UI_PICK_DIR/groups"; else : >"$UI_PICK_DIR/groups"; fi
   if [ -n "$_up_notes" ]; then cp "$_up_notes" "$UI_PICK_DIR/notes"; else : >"$UI_PICK_DIR/notes"; fi
   # shellcheck disable=SC2086  # one value per word
   printf '%s\n' $_up_skip >"$UI_PICK_DIR/skip"
@@ -331,7 +339,19 @@ ui_pick() {
     --bind "tab:toggle+transform:$_up_helper tick {1} {+1}" \
     --bind "enter:transform:$_up_helper enter" \
     <"$UI_PICK_DIR/list") || _up_rc=$?
+  if [ "$_up_rc" = 0 ] && [ -n "$_up_out" ]; then
+    _up_out=$(printf '%s\n' "$_up_out" | cut -f1 | ui_drop_groups "$UI_PICK_DIR/groups")
+  fi
   rm -rf "$UI_PICK_DIR"
   ui_fzf_result "$_up_rc" || return
-  if [ -n "$_up_out" ]; then printf '%s\n' "$_up_out" | cut -f1; fi
+  if [ -n "$_up_out" ]; then printf '%s\n' "$_up_out"; fi
+}
+
+# ui_drop_groups [FILE]: copy stdin, minus the values that are groups in FILE ("group member...").
+ui_drop_groups() {
+  if [ -z "${1:-}" ] || [ ! -s "$1" ]; then
+    cat
+    return
+  fi
+  awk -v gf="$1" 'BEGIN { while ((getline l < gf) > 0) { split(l, a, " "); g[a[1]] = 1 } } !($1 in g)'
 }

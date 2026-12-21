@@ -256,8 +256,10 @@ install_run() {
 # cmd_list: print the catalog and each item's state on this machine.
 cmd_list() {
   {
-    printf 'ITEM\tOS\tSTATE\tREQUIRES\tDESCRIPTION\n'
-    for _n in $(catalog_names); do
+    printf 'ITEM\tOS\tSTATE\tREQUIRES\tCATEGORY\tDESCRIPTION\n'
+    # Grouped by category, like the menus.
+    for _n in $(for _c in $(catalog_names); do printf '%s\t%s\n' "$(conf_get "$_c" category)" "$_c"; done |
+      LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2 | cut -f2); do
       _l_os=$(conf_get "$_n" os)
       if ! item_fits "$_n" >/dev/null; then
         _l_state=n/a
@@ -268,7 +270,8 @@ cmd_list() {
       fi
       if [ "$(conf_get "$_n" always)" = yes ]; then _l_state="$_l_state*"; fi
       _l_req=$(item_requires "$_n")
-      printf '%s\t%s\t%s\t%s\t%s\n' "$_n" "${_l_os:-any}" "$_l_state" "${_l_req:--}" "$(conf_get "$_n" description)"
+      _l_cat=$(conf_get "$_n" category)
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$_n" "${_l_os:-any}" "$_l_state" "${_l_req:--}" "${_l_cat:--}" "$(conf_get "$_n" description)"
     done
   } | ui_table
   info "* always installed on its OS.  n/a: does not fit this machine."

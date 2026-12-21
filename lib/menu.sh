@@ -29,6 +29,34 @@ item_label() {
   printf '%-16s %s%s' "$1" "$(conf_get "$1" description)" "$2" | tr -d '|'
 }
 
+# menu_tree ROWS GROUPS: ROWS holds "name<TAB>label" lines. Prints the menu lines ("label|value"):
+# items with no category first, then one row per category (value @category) with its items under
+# it as a tree. Writes "@category member..." per category to GROUPS, for ui_pick --groups.
+menu_tree() {
+  _mt_tab=$(printf '\t')
+  : >"$2"
+  while IFS="$_mt_tab" read -r _mt_n _mt_l; do
+    printf '%s\t%s\t%s\n' "$(conf_get "$_mt_n" category)" "$_mt_n" "$_mt_l"
+  done <"$1" | LC_ALL=C sort -t "$_mt_tab" -k1,1 -k2,2 | awk -F'\t' -v groups="$2" '
+    $1 == "" { print $3 "|" $2; next }
+    {
+      if (!($1 in n)) order[++k] = $1
+      n[$1]++; m[$1, n[$1]] = $2; l[$1, n[$1]] = $3
+    }
+    END {
+      for (i = 1; i <= k; i++) {
+        c = order[i]
+        g = "@" c
+        print "▾ " c "|@" c
+        for (j = 1; j <= n[c]; j++) {
+          print (j < n[c] ? "  ├ " : "  └ ") l[c, j] "|" m[c, j]
+          g = g " " m[c, j]
+        }
+        print g > groups
+      }
+    }'
+}
+
 cmd_menu() {
   require_terminal
   ui_box "dotfiles   $DOTFILES_OS/$DOTFILES_ARCH"
@@ -47,8 +75,10 @@ cmd_pick() {
   require_terminal
   _deps="$DOTFILES_RUN_DIR/deps"
   _notes="$DOTFILES_RUN_DIR/notes"
+  _rows="$DOTFILES_RUN_DIR/rows" _groups="$DOTFILES_RUN_DIR/groups" _lines="$DOTFILES_RUN_DIR/lines"
   deps_file "$_deps"
   : >"$_notes"
+  : >"$_rows"
   set --
   _hidden="" _installed=""
   for _n in $(catalog_names); do
@@ -63,8 +93,10 @@ cmd_pick() {
       _installed="$_installed $_n"
       printf '%s\tinstalled: ticking it updates it\n' "$_n" >>"$_notes"
     fi
-    set -- "$@" "$(item_label "$_n" "$_x")|$_n"
+    printf '%s\t%s\n' "$_n" "$(item_label "$_n" "$_x")" >>"$_rows"
   done
+  menu_tree "$_rows" "$_groups" >"$_lines"
+  while IFS= read -r _l; do set -- "$@" "$_l"; done <"$_lines"
   if [ -n "$_hidden" ]; then info "Not offered, they do not fit this machine:$_hidden"; fi
   if [ $# -eq 0 ]; then
     log "No items to pick on this machine."
@@ -72,7 +104,7 @@ cmd_pick() {
     return
   fi
   _picked=$(ui_pick --header "Pick items to install. Installed items are updated." \
-    --deps "$_deps" --skip "$_installed" --notes "$_notes" "$@") || { menu_stop $?; return; }
+    --deps "$_deps" --groups "$_groups" --skip "$_installed" --notes "$_notes" "$@") || { menu_stop $?; return; }
   # shellcheck disable=SC2086  # one name per word
   set -- $_picked
   if [ $# -eq 0 ]; then
@@ -104,19 +136,23 @@ cmd_configure() {
   fi
   require_terminal
   _deps="$DOTFILES_RUN_DIR/deps"
+  _rows="$DOTFILES_RUN_DIR/rows" _groups="$DOTFILES_RUN_DIR/groups" _lines="$DOTFILES_RUN_DIR/lines"
   deps_file "$_deps"
-  set --
+  : >"$_rows"
   for _n in $(catalog_names); do
     if [ "$(conf_get "$_n" always)" = yes ]; then continue; fi
     _c_os=$(conf_get "$_n" os)
-    set -- "$@" "$(item_label "$_n" " (${_c_os:-any})")|$_n"
+    printf '%s\t%s\n' "$_n" "$(item_label "$_n" " (${_c_os:-any})")" >>"$_rows"
   done
+  menu_tree "$_rows" "$_groups" >"$_lines"
+  set --
+  while IFS= read -r _l; do set -- "$@" "$_l"; done <"$_lines"
   if [ $# -eq 0 ]; then
     log "The catalog has no items to choose from."
     return 0
   fi
   _picked=$(ui_pick --header "Pick what the unattended install sets up." \
-    --selected "$(read_selection | tr '\n' ' ')" --deps "$_deps" "$@") || { menu_stop $?; return; }
+    --selected "$(read_selection | tr '\n' ' ')" --deps "$_deps" --groups "$_groups" "$@") || { menu_stop $?; return; }
   # shellcheck disable=SC2086  # one name per word
   write_selection $_picked
 }

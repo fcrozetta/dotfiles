@@ -83,6 +83,10 @@ project, use the personal settings above instead.
 | `neovim-config` | My Neovim config, on top of LazyVim (macOS) |
 | `kitty` | The kitty terminal (needs a desktop). On Linux, the official release in `~/.local`, with an app menu entry. |
 | `kitty-config` | My kitty config: theme, kittens, tab colors (macOS). Keeps what `kitty.conf` already has. |
+| `fira-code` | Fira Code and FiraCode Nerd Font (needs a desktop). |
+
+The menu groups items by category, as a tree: tick a category to tick everything in it, then untick
+what you don't want.
 
 ## Make it yours
 

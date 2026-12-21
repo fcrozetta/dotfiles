@@ -72,8 +72,11 @@ jobs:
           grep -qx 'font_size 13' ~/.config/kitty/kitty.conf
           test "$(grep -cx '# BEGIN_KITTY_CONFIG' ~/.config/kitty/kitty.conf)" = 1
           grep -qx "include $(brew --prefix)/opt/kitty-config/share/kitty-config/base.conf" ~/.config/kitty/kitty.conf
+          ls ~/Library/Fonts | grep -E '^FiraCode-'
+          ls ~/Library/Fonts | grep -E '^FiraCodeNerdFontMono-'
           sh install.sh list > list.txt
           grep -E '^kitty-config +macos +installed' list.txt
+          grep -E '^fira-code +any +installed' list.txt
 
   macos-neovim-config:
     # Separate job: the formula pulls Node, Python and more, and its setup syncs plugins.

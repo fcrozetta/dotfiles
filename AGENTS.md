@@ -45,6 +45,7 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 | Key | Meaning |
 |---|---|
 | `description` | One line for the menu. No `\|` or tabs: the menu drops `\|`. |
+| `category` | One word, for example `editor`, `terminal`, `font`. The menus show a tree: a row per category with its items under it, and ticking the category ticks them all. `list` is grouped by it too. |
 | `os` | Space-separated: `macos`, `ubuntu` (Ubuntu and its derivatives; Debian runs as `ubuntu`, untested). Empty means every OS. |
 | `needs` | Space-separated machine needs. Today only `gui`. |
 | `requires` | Items to install first. List direct requirements only; the installer follows the chain. |
@@ -100,7 +101,9 @@ dependencies first, so the more specific item runs last and wins. Revisit if col
 - The look is gum's: purple headers (256-colour 99), pink cursor and ticks (212). It is set once, in `ui_fzf`.
 - fzf flags are version-sensitive. `UI_FZF_VERSION` is pinned; when you bump it, update the three
   checksums and run the real-fzf tests in `tests/run.sh` (they type keys through `script`).
-- `ui_pick` finds lines by position for live ticking, so its search box stays off.
+- `ui_pick` finds lines by position for live ticking, so its search box stays off. Its `--groups`
+  option draws category rows: ticking one ticks its members (the rules are at the top of
+  `lib/ui-helper.sh`); group values never come out of the widget.
 - Gum 2.0.2 was dropped: its checkbox menu reports nothing until Enter, so it cannot tick dependencies live.
 
 ## chezmoi: a standing rule

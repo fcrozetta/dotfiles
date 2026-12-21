@@ -243,6 +243,19 @@ rc=0
 (cd "$work/no-git" && DOTFILES_UI_ANSWERS="$work/answers" sh install.sh configure) >"$out" 2>&1 || rc=$?
 status 1 "$rc" "configure refuses a copy that is not a git clone"
 has "not a git clone" "says why"
+printf '@editor neovim\n' >"$work/answers"
+: >"$work/ui.log"
+rc=0
+(cd "$repo" && DOTFILES_SELECTION="$work/sel2.txt" DOTFILES_UI_ANSWERS="$work/answers" \
+  DOTFILES_UI_LOG="$work/ui.log" sh install.sh configure) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "configure with the real catalog"
+if grep -q "^@editor$tab▾ editor\$" "$work/ui.log"; then ok "each category has its own row"; else bad "no category row: $(head -4 "$work/ui.log")"; fi
+if grep -q "^lazyvim$tab  ├ lazyvim " "$work/ui.log" && grep -q "^neovim-config$tab  └ neovim-config " "$work/ui.log"; then
+  ok "its items sit under it as a tree"
+else
+  bad "no tree: $(head -6 "$work/ui.log")"
+fi
+if [ "$(grep -v '^#' "$work/sel2.txt" | tr '\n' ' ')" = "neovim " ]; then ok "a category row is never saved as an item"; else bad "sel2: $(cat "$work/sel2.txt")"; fi
 
 echo "## Real fzf in a pseudo-terminal"
 # pty SCRIPT KEY...: run SCRIPT (with the libraries loaded, interactive) in a pseudo-terminal and
@@ -290,6 +303,23 @@ got=$(pty "ui_pick --deps $work/deps --skip t-base t-top t-mid t-base t-solo" x 
 if [ "$got" = "rc=0 t-mid t-top " ]; then ok "--skip items are not ticked automatically"; else bad "skip: $got"; fi
 got=$(pty "ui_pick --selected t-solo t-top t-solo" '\r')
 if [ "$got" = "rc=0 t-solo " ]; then ok "--selected items start ticked"; else bad "selected: $got"; fi
+# A category row (@g) over t-a and t-b; t-a needs t-x, and t-y (outside the category) needs t-b.
+printf 't-y t-b\nt-x\nt-a t-x\nt-b\n' >"$work/gdeps"
+printf '@g t-a t-b\n' >"$work/groups"
+gitems="t-y t-x 'g|@g' 't-a|t-a' 't-b|t-b'"
+gpick="ui_pick --deps $work/gdeps --groups $work/groups $gitems"
+got=$(pty "$gpick" '\016' '\016' x '\r')
+if [ "$got" = "rc=0 t-a t-b t-x " ]; then ok "ticking a category ticks its items and what they need"; else bad "category tick: $got"; fi
+got=$(pty "$gpick" '\016' '\016' x '\016' '\016' x '\r')
+if [ "$got" = "rc=0 t-a t-x " ]; then ok "then one item can be unticked"; else bad "category untick one: $got"; fi
+got=$(pty "$gpick" '\016' '\016' x x '\r')
+if [ "$got" = "rc=0 " ]; then ok "unticking the category unticks its items"; else bad "category untick: $got"; fi
+got=$(pty "$gpick" '\016' '\016' '\016' x '\016' x '\020' '\020' x '\r')
+if [ "$got" = "rc=0 " ]; then ok "a category shows ticked once all its items are"; else bad "category sync: $got"; fi
+got=$(pty "$gpick" x '\016' '\016' x x '\r')
+if [ "$got" = "rc=0 t-b t-y " ]; then ok "unticking a category keeps an item that something else needs"; else bad "category keep: $got"; fi
+got=$(pty "ui_pick --deps $work/gdeps --groups $work/groups --skip t-b $gitems" '\016' '\016' x '\r')
+if [ "$got" = "rc=0 t-a t-x " ]; then ok "a category does not tick installed (--skip) items"; else bad "category skip: $got"; fi
 got=$(pty 'ui_input "Your name"' 'hello' '\r')
 if [ "$got" = "hello rc=0 " ]; then ok "ui_input returns what was typed"; else bad "input: $got"; fi
 got=$(pty 'ui_input --default fer "Your name"' '\r')
@@ -452,6 +482,21 @@ rc=0
 has_re "^kitty +any +installed" "and as installed with DOTFILES_GUI=1"
 real install kitty-config
 has "kitty-config: skipped, only for macos" "kitty-config is macOS only"
+
+echo "## Real item: fira-code (apt, and a pinned download of the Nerd Font)"
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh install fira-code) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "install fira-code"
+if find /usr/share/fonts -name 'FiraCode-*' | grep -q .; then ok "Fira Code comes from apt"; else bad "no Fira Code under /usr/share/fonts"; fi
+nf="$HOME/.local/share/fonts/FiraCodeNerdFont"
+if [ -f "$nf/FiraCodeNerdFontMono-Regular.ttf" ]; then ok "FiraCode Nerd Font Mono is installed"; else bad "nerd font: $(ls "$nf" 2>&1 | head -5)"; fi
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh install fira-code) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "update fira-code"
+if grep -q "downloading FiraCode Nerd Font" "$out"; then bad "downloaded the same font again"; else ok "the same version is not downloaded again"; fi
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh list) >"$out" 2>&1 || rc=$?
+has_re "^fira-code +any +installed" "list shows fira-code installed"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
