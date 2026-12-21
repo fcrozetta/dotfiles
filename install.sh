@@ -70,6 +70,7 @@ Commands:
   list              Show every item and its state on this machine.
 
 Options:
+  -m, --menu        The same as the menu command.
   --dry-run         Show what would happen. Changes nothing.
   -h, --help        Show this help.
 
@@ -78,16 +79,23 @@ EOF
 }
 
 main() {
-  _cmd="" _args=""
+  _cmd="" _args="" _menu=""
   while [ $# -gt 0 ]; do
     case $1 in
       --dry-run) DOTFILES_DRY_RUN=1 ;;
+      -m | --menu) _menu=1 ;;
       -h | --help | help) usage; exit 0 ;;
       -*) die "unknown option: $1 (see install.sh --help)" ;;
       *) if [ -z "$_cmd" ]; then _cmd=$1; else _args="$_args $1"; fi ;;
     esac
     shift
   done
+  if [ -n "$_menu" ]; then
+    case ${_cmd:-menu} in
+      menu) _cmd=menu ;;
+      *) die "--menu opens the menu, so it cannot go with the command $_cmd (see install.sh --help)" ;;
+    esac
+  fi
 
   _missing=""
   for _t in awk grep id mktemp tr uname; do

@@ -58,6 +58,7 @@ project, use the personal settings above instead.
 ./install.sh                  install the default selection, no questions
 ./install.sh install ITEM...  install these items and what they require; installed ones are updated
 ./install.sh menu             menu: install items now, or configure the default selection
+./install.sh --menu           the same (also -m)
 ./install.sh list             every item and its state on this machine
 ./install.sh --dry-run ...    show what would happen, change nothing
 ```

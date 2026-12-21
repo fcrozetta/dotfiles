@@ -385,6 +385,16 @@ rc=0
 (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" CI='' sh install.sh menu </dev/null) >"$out" 2>&1 || rc=$?
 status 1 "$rc" "the menu without a terminal"
 has "the menu needs a terminal" "says so"
+for flag in --menu -m; do
+  rc=0
+  (cd "$repo" && DOTFILES_ITEMS="$work/menu-items" CI='' sh install.sh "$flag" </dev/null) >"$out" 2>&1 || rc=$?
+  status 1 "$rc" "$flag without a terminal"
+  has "the menu needs a terminal" "$flag opens the menu"
+done
+rc=0
+(cd "$repo" && sh install.sh -m list) >"$out" 2>&1 || rc=$?
+status 1 "$rc" "-m with another command"
+has "cannot go with the command list" "says why"
 
 echo "## Real items: neovim and lazyvim (downloads Neovim, tree-sitter and LazyVim's plugins)"
 # real ARG...: run the installer on the real catalog
