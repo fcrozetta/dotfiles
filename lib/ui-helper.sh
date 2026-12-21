@@ -260,6 +260,7 @@ case $cmd in
     if is_group "$cur"; then
       # The group's items this OS offers. Ticked unless all of them already are; then unticked.
       ms=""
+      # shellcheck disable=SC2013  # one name per word
       for m in $(awk -v n="$cur" '$1 == n { for (i = 2; i <= NF; i++) print $i }' "$d/groups"); do
         if has "$offered" "$m" && ! skipped "$m"; then ms="$ms $m"; fi
       done
@@ -314,13 +315,13 @@ case $cmd in
     case $(cat "$d/icons" 2>/dev/null) in
       nerd)
         mac=$(printf '\357\205\271') lin=$(printf '\357\205\274')
-        mon="$esc[32m$mac$esc[0m" lon="$esc[32m$lin$esc[0m" off="$esc[2m.$esc[0m" none=" " ;;
+        mon="${esc}[32m$mac${esc}[0m" lon="${esc}[32m$lin${esc}[0m" off="${esc}[2m.${esc}[0m" none=" " ;;
       emoji)
         mac=$(printf '\360\237\215\216') lin=$(printf '\360\237\220\247')
-        mon=$mac lon=$lin off="$esc[2m. $esc[0m" none="  " ;;
+        mon=$mac lon=$lin off="${esc}[2m. ${esc}[0m" none="  " ;;
       *)
         mac=M lin=L
-        mon="$esc[32mM$esc[0m" lon="$esc[32mL$esc[0m" off="$esc[2m.$esc[0m" none=" " ;;
+        mon="${esc}[32mM${esc}[0m" lon="${esc}[32mL${esc}[0m" off="${esc}[2m.${esc}[0m" none=" " ;;
     esac
     if [ "$cmd" = legend ]; then
       echo "$mac macOS  $lin Linux"
@@ -367,6 +368,7 @@ case $cmd in
         use_os "$os"
         sel=$(load_set "$self")
         n=0 t=0
+        # shellcheck disable=SC2013  # one name per word
         for m in $(awk -v g="$name" '$1 == g { for (i = 2; i <= NF; i++) print $i }' "$d/groups"); do
           if has "$offered" "$m"; then
             n=$((n + 1))

@@ -276,14 +276,15 @@ ui_secret() {
 }
 
 # ui_icons: how the menus draw the macOS and Linux marks. DOTFILES_ICONS (nerd, emoji, letters)
-# decides when set. Otherwise: nerd in kitty 0.36 or newer, which has a builtin Nerd Font (a font
+# decides when set. Otherwise: nerd in kitty 0.36 or newer, which has a builtin Nerd Font; TERM
+# tells kitty apart from a terminal that only inherited kitty's variables, like VS Code's (a font
 # installed on this machine does not help a terminal that is not set to use it, or that runs
 # elsewhere, as in a Codespace); emoji where the locale is UTF-8; letters everywhere else.
 ui_icons() {
   case ${DOTFILES_ICONS:-} in
     nerd | emoji | letters) echo "$DOTFILES_ICONS"; return ;;
   esac
-  if [ -n "${KITTY_INSTALLATION_DIR:-}" ] && [ -n "$(find "$KITTY_INSTALLATION_DIR/fonts" -name '*Nerd*' 2>/dev/null | head -1)" ]; then
+  if [ "${TERM:-}" = xterm-kitty ] && [ -n "${KITTY_INSTALLATION_DIR:-}" ] && [ -n "$(find "$KITTY_INSTALLATION_DIR/fonts" -name '*Nerd*' 2>/dev/null | head -1)" ]; then
     echo nerd
     return
   fi
@@ -342,11 +343,12 @@ ui_pick_os() {
   sh "$DOTFILES_ROOT/lib/ui-helper.sh" render >"$UI_PICK_DIR/rows"
   _uo_legend=$(sh "$DOTFILES_ROOT/lib/ui-helper.sh" legend)
   # The helper runs inside fzf's own sh, so the paths stay in variables, never in these strings.
-  # --track with --id-nth keeps the cursor on the same item when a key redraws the list.
+  # A key redraws the list with reload-sync. The rows never change order, so the cursor keeps its
+  # place. Not --track: while it looks for the item again, fzf drops keys typed meanwhile.
   # shellcheck disable=SC2016
   _uo_helper='sh "$DOTFILES_ROOT/lib/ui-helper.sh"'
   _uo_rc=0
-  ui_fzf --ansi --no-input --no-sort --track --id-nth 1 --delimiter "$ui_tab" --with-nth 2 \
+  ui_fzf --ansi --no-input --no-sort --delimiter "$ui_tab" --with-nth 2 \
     --header "${_uo_header:+$_uo_header  }$_uo_legend" \
     --footer 'm macOS • l Linux • ↓↑ navigate • enter save • esc cancel' \
     --preview "$_uo_helper ospreview {1}" --preview-window 'down,3,noborder' \

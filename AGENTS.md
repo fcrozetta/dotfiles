@@ -127,7 +127,8 @@ dependencies first, so the more specific item runs last and wins. Revisit if col
   `lib/ui-helper.sh`); group values never come out of the widget.
 - `ui_pick_os` (configure) ticks per system on one screen. fzf holds one tick per row, so the
   ticks live in files in `UI_PICK_DIR`; `m` and `l` run the helper's `toggle`, then `reload-sync` redraws
-  the rows, and `--track --id-nth 1` keeps the cursor on its item. The rules are `ui_pick`'s, run
+  the rows. They never change order, so the cursor keeps its place. Not `--track`: while it searches
+  for the item after a reload, fzf drops keys typed meanwhile (Enter included). The rules are `ui_pick`'s, run
   per system (`use_os` in `lib/ui-helper.sh`). Its stand-in answer is `macos: a b ubuntu: c`.
 - `ui_icons` picks the marks: `DOTFILES_ICONS`, else Nerd Font glyphs when kitty's builtin Nerd
   Font is there (kitty 0.36+), else emoji in a UTF-8 locale, else letters. Installing a font would not

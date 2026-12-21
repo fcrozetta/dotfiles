@@ -15,12 +15,13 @@ menu_stop() {
   return 0
 }
 
-# deps_file FILE: write "name dep..." for every item, after checking that the graph has no cycle.
+# deps_file FILE [OS]: write "name dep..." for every item on OS (this system by default), after
+# checking that the graph has no cycle.
 deps_file() {
   # shellcheck disable=SC2046  # one name per word
   if ! resolve $(catalog_names) >/dev/null; then exit 1; fi
   for _df in $(catalog_names); do
-    printf '%s %s\n' "$_df" "$(item_requires "$_df")"
+    printf '%s %s\n' "$_df" "$(item_requires "$_df" "${2:-}")"
   done >"$1"
 }
 
@@ -145,7 +146,7 @@ cmd_configure() {
   mkdir -p "$_cf"
   for _os in macos ubuntu; do
     # Requirements differ by system (Homebrew is one only on macOS).
-    if ! (DOTFILES_OS=$_os && deps_file "$_cf/deps-$_os"); then return 1; fi
+    deps_file "$_cf/deps-$_os" "$_os"
     : >"$_cf/offer-$_os"
     for _n in $(catalog_names); do
       if [ "$(conf_get "$_n" always)" = yes ]; then continue; fi

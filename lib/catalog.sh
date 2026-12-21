@@ -81,11 +81,11 @@ known_only() {
   done
 }
 
-# item_requires ITEM: print the items ITEM needs first. On macOS, an item with Homebrew
-# packages also needs the homebrew item.
+# item_requires ITEM [OS]: print the items ITEM needs first on OS (this system by default). On
+# macOS, an item with Homebrew packages also needs the homebrew item.
 item_requires() {
   _ir=$(conf_get "$1" requires)
-  if [ "$DOTFILES_OS" = macos ] && [ "$1" != homebrew ] \
+  if [ "${2:-$DOTFILES_OS}" = macos ] && [ "$1" != homebrew ] \
     && [ -n "$(conf_get "$1" brew)$(conf_get "$1" cask)" ]; then
     _ir="homebrew $_ir"
   fi

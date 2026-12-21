@@ -352,6 +352,9 @@ got=$(pty "$ospick" m '\016' m '\r')
 if [ "$got" = "macos t-base macos t-mid macos t-top rc=0 " ]; then ok "unticking an item another needs is undone, per system"; else bad "os untick needed: $got"; fi
 got=$(pty "$ospick" m m '\r')
 if [ "$got" = "rc=0 " ]; then ok "unticking unticks what it needed, per system"; else bad "os untick: $got"; fi
+# Typed with no pauses; the extra Esc ends the test if a key was dropped, instead of hanging.
+got=$(pty "$ospick" 'm\016m\016l\r' '\033')
+if [ "$got" = "macos t-base macos t-mid macos t-top rc=0 ubuntu t-base " ]; then ok "keys typed fast all land"; else bad "fast keys: $got"; fi
 got=$(pty "$ospick" m '\033')
 if [ "$got" = "rc=3 " ]; then ok "Esc on the one-screen menu returns 3 and nothing"; else bad "os esc: $got"; fi
 mkdir -p "$work/osg"
@@ -384,12 +387,18 @@ else
 fi
 mkdir -p "$work/kitty/fonts"
 : >"$work/kitty/fonts/SymbolsNerdFontMono-Regular.ttf"
+# shellcheck disable=SC2016  # expanded by the inner sh
 icons() {
   env "$@" sh -c '. "$DOTFILES_ROOT/lib/common.sh"; ui_icons' 2>&1
 }
 export DOTFILES_ROOT="$repo"
 if [ "$(icons DOTFILES_ICONS=letters KITTY_INSTALLATION_DIR="$work/kitty")" = letters ]; then ok "DOTFILES_ICONS decides"; else bad "override"; fi
-if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR="$work/kitty" LC_ALL= LC_CTYPE= LANG=C)" = nerd ]; then ok "kitty with its builtin Nerd Font: glyphs"; else bad "kitty: $(icons KITTY_INSTALLATION_DIR="$work/kitty")"; fi
+if [ "$(icons DOTFILES_ICONS= TERM=xterm-kitty KITTY_INSTALLATION_DIR="$work/kitty" LC_ALL= LC_CTYPE= LANG=C)" = nerd ]; then ok "kitty with its builtin Nerd Font: glyphs"; else bad "kitty: $(icons TERM=xterm-kitty KITTY_INSTALLATION_DIR="$work/kitty")"; fi
+if [ "$(icons DOTFILES_ICONS= TERM=xterm-256color KITTY_INSTALLATION_DIR="$work/kitty" LC_ALL= LC_CTYPE= LANG=C)" = letters ]; then
+  ok "another terminal started from kitty does not get glyphs"
+else
+  bad "inherited kitty variables"
+fi
 if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR= LC_ALL= LC_CTYPE= LANG=C.UTF-8)" = emoji ]; then ok "a UTF-8 locale: emoji"; else bad "emoji"; fi
 if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR= LC_ALL= LC_CTYPE= LANG=C)" = letters ]; then ok "otherwise: letters"; else bad "letters"; fi
 
@@ -602,6 +611,18 @@ if printf 'a:\n  b: 1\n' | "$HOME/.local/bin/yq" '.a.b' | grep -qx 1; then ok "y
 rc=0
 (cd "$repo" && sh install.sh list) >"$out" 2>&1 || rc=$?
 has_re "^yq +any +installed" "list shows yq installed"
+
+echo "## Real item: helix (its release, with the runtime next to hx)"
+rc=0
+(cd "$repo" && sh install.sh install helix) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "install helix"
+if "$HOME/.local/bin/hx" --version 2>&1 | grep -q '^helix 25.07.1'; then ok "hx runs"; else bad "hx: $("$HOME/.local/bin/hx" --version 2>&1)"; fi
+if [ -d "$HOME/.local/opt/helix-25.07.1/runtime/themes" ]; then ok "the runtime is next to hx"; else bad "no runtime: $(ls "$HOME/.local/opt/helix-25.07.1" 2>&1)"; fi
+if "$HOME/.local/bin/hx" --health 2>&1 | grep -qF "$HOME/.local/opt/helix-25.07.1/runtime"; then
+  ok "Helix finds its runtime through the link"
+else
+  bad "hx --health: $("$HOME/.local/bin/hx" --health 2>&1 | head -8)"
+fi
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
