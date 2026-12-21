@@ -88,7 +88,7 @@ project, use the personal settings above instead.
 Then one item per command-line tool and app I use, in the categories `cli`, `terminal`, `editor`,
 `git`, `containers`, `kubernetes`, `cloud`, `dev`, `data`, `media` and `apps`. `./install.sh list`
 shows them all. Most are macOS only, from Homebrew; the ones Ubuntu's apt has as the same program
-install on Ubuntu too. They install the program only: setting it up (start Colima, configure
+install on Ubuntu too, and `yq` comes from its own release there (apt's `yq` is another program). They install the program only: setting it up (start Colima, configure
 dnsmasq, add direnv's shell hook) is up to you.
 
 The menu groups items by category, as a tree: tick a category to tick everything in it, then untick

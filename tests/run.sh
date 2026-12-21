@@ -509,7 +509,16 @@ rc=0
 (cd "$repo" && sh install.sh list) >"$out" 2>&1 || rc=$?
 has_re "^fd +any +installed" "list shows fd installed"
 has_re "^bat +any +installed" "list shows bat installed"
-has_re "^yq +macos +n/a" "a macOS-only tool is n/a on Ubuntu"
+has_re "^glab +macos +n/a" "a macOS-only tool is n/a on Ubuntu"
+
+echo "## Real item: yq (mikefarah's release, not apt's yq)"
+rc=0
+(cd "$repo" && sh install.sh install yq) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "install yq"
+if printf 'a:\n  b: 1\n' | "$HOME/.local/bin/yq" '.a.b' | grep -qx 1; then ok "yq reads YAML"; else bad "yq: $("$HOME/.local/bin/yq" --version 2>&1)"; fi
+rc=0
+(cd "$repo" && sh install.sh list) >"$out" 2>&1 || rc=$?
+has_re "^yq +any +installed" "list shows yq installed"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"

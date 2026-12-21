@@ -55,18 +55,27 @@ done
 
 if [ "$(uname -s)" = Darwin ] && brew_env 2>/dev/null; then
   export HOMEBREW_NO_AUTO_UPDATE=1
+  brew --version | head -1
+  DOTFILES_CATALOG_TMP=$(mktemp -d)
+  trap 'rm -rf "$DOTFILES_CATALOG_TMP"' EXIT
   for n in $(catalog_names); do
     for f in $(conf_get "$n" brew) $(conf_get "$n" cask); do
-      case $f in */*/*) brew tap "${f%/*}" >/dev/null 2>&1 || bad "$n: cannot tap ${f%/*}" ;; esac
+      case $f in
+        */*/*)
+          if ! err=$(brew tap "${f%/*}" 2>&1 >/dev/null); then bad "$n: cannot tap ${f%/*}: $(echo "$err" | tail -1)"; fi ;;
+      esac
     done
   done
   for n in $(catalog_names); do
     for f in $(conf_get "$n" brew); do
-      if ! brew info --json=v2 --formula "$f" >/dev/null 2>&1; then bad "$n: no Homebrew formula '$f'"; fi
+      if ! err=$(brew info --json=v2 --formula "$f" 2>&1 >/dev/null); then
+        bad "$n: no Homebrew formula '$f': $(echo "$err" | grep -v '^$' | tail -1)"
+      fi
     done
     for c in $(conf_get "$n" cask); do
-      if ! json=$(brew info --json=v2 --cask "$c" 2>/dev/null); then
-        bad "$n: no Homebrew cask '$c'"
+      err="$DOTFILES_CATALOG_TMP/err"
+      if ! json=$(brew info --json=v2 --cask "$c" 2>"$err"); then
+        bad "$n: no Homebrew cask '$c': $(grep -v '^$' "$err" | tail -1)"
         continue
       fi
       case $json in

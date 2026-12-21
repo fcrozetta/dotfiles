@@ -49,6 +49,14 @@ jobs:
           grep -E '^lazyvim +any +installed' list.txt
           grep -E '^neovim +any +installed' list.txt
           sh install.sh --dry-run install neovim-config
+      - name: install yq for real (a plain formula)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          sh install.sh install yq
+          yq --version
+          sh install.sh list > list.txt
+          grep -E '^yq +any +installed' list.txt
       - name: a kitty.app not from Homebrew is left alone
         run: |
           sudo mkdir /Applications/kitty.app

@@ -137,16 +137,17 @@ case $cmd in
     # A saved selection lists dependencies too; those needed by another selected item count as auto,
     # so unticking what needed them unticks them as well.
     auto=" "
-    while IFS= read -r n; do
+    sel=" $(tr '\n' ' ' <"$d/selected") "
+    for n in $sel; do
       for m in $(needs "$n"); do
-        if grep -qx -- "$m" "$d/selected"; then add_auto "$m"; fi
+        if has "$sel" "$m"; then add_auto "$m"; fi
       done
-    done <"$d/selected"
+    done
     save_auto
     new=" "
-    while IFS= read -r n; do
-      if [ -n "$n" ] && has "$offered" "$n"; then new="$new$n "; fi
-    done <"$d/selected"
+    for n in $sel; do
+      if has "$offered" "$n"; then new="$new$n "; fi
+    done
     sync_groups
     emit " " "$new" first
     ;;

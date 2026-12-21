@@ -88,8 +88,9 @@ Downloads and the user's files:
 
 Tool items (one package each):
 
-- **apt only for the same program:** Ubuntu's `yq` is a different tool from Homebrew's, and its
-  ImageMagick is version 6, so those items are `os=macos`. When apt only renames the command
+- **apt only for the same program:** Ubuntu's `yq` is a different tool from Homebrew's, so
+  `items/yq` downloads mikefarah's release on Ubuntu; Ubuntu's ImageMagick is version 6, so that
+  item is `os=macos`. When apt only renames the command
   (`fdfind`, `batcat`), an `install-ubuntu.sh` links it under the usual name with
   `link_bin FILE NAME`.
 - **Not tested on Ubuntu? Then `os=macos`.** An item claiming an OS must have a way to install
