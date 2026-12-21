@@ -86,7 +86,8 @@ project, use the personal settings above instead.
 | `fira-code` | Fira Code and FiraCode Nerd Font (needs a desktop). |
 
 Then one item per command-line tool and app I use, in the categories `cli`, `terminal`, `editor`,
-`git`, `containers`, `kubernetes`, `cloud`, `dev`, `data`, `media` and `apps`. `./install.sh list`
+`git`, `containers`, `kubernetes`, `cloud`, `cloudflare`, `tailscale`, `dev`, `data`, `media` and
+`apps`. `./install.sh list`
 shows them all. Most are macOS only, from Homebrew; the ones Ubuntu's apt has as the same program
 install on Ubuntu too, and `yq` comes from its own release there (apt's `yq` is another program). They install the program only: setting it up (start Colima, configure
 dnsmasq, add direnv's shell hook) is up to you.
