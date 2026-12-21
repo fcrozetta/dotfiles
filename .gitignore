@@ -1,4 +1,4 @@
 # macOS Finder metadata
 .DS_Store
-# written by ./install.sh configure, then renamed to selection.txt
-selection.txt.tmp
+# written by ./install.sh configure, then renamed to selection-<os>.txt
+selection-*.txt.tmp

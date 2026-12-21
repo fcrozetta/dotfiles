@@ -133,43 +133,59 @@ cmd_pick() {
   install_run update "$@"
 }
 
-# cmd_configure: choose what the unattended install sets up, and save it to selection.txt.
+# cmd_configure: choose what the unattended install sets up on each system, on one screen, and save
+# it to selection-macos.txt and selection-ubuntu.txt. Every item is listed; an item a system cannot
+# have (its os=) has no mark there. needs= is not checked: the list is for other machines.
 cmd_configure() {
   if [ ! -e "$DOTFILES_ROOT/.git" ]; then
-    die "configure saves selection.txt so you can commit it, but this copy is a download, not a git clone. Clone first: git clone https://github.com/$DOTFILES_REPO"
+    die "configure saves selection-macos.txt and selection-ubuntu.txt so you can commit them, but this copy is a download, not a git clone. Clone first: git clone https://github.com/$DOTFILES_REPO"
   fi
   require_terminal
-  _deps="$DOTFILES_RUN_DIR/deps"
-  _rows="$DOTFILES_RUN_DIR/rows" _groups="$DOTFILES_RUN_DIR/groups" _lines="$DOTFILES_RUN_DIR/lines"
-  deps_file "$_deps"
+  _cf="$DOTFILES_RUN_DIR/configure"
+  mkdir -p "$_cf"
+  for _os in macos ubuntu; do
+    # Requirements differ by system (Homebrew is one only on macOS).
+    if ! (DOTFILES_OS=$_os && deps_file "$_cf/deps-$_os"); then return 1; fi
+    : >"$_cf/offer-$_os"
+    for _n in $(catalog_names); do
+      if [ "$(conf_get "$_n" always)" = yes ]; then continue; fi
+      _c_os=$(conf_get "$_n" os)
+      case " ${_c_os:-$_os} " in *" $_os "*) echo "$_n" >>"$_cf/offer-$_os" ;; esac
+    done
+    read_selection "$_os" >"$_cf/sel-$_os"
+  done
+  _rows="$DOTFILES_RUN_DIR/rows" _lines="$DOTFILES_RUN_DIR/lines"
   : >"$_rows"
   for _n in $(catalog_names); do
     if [ "$(conf_get "$_n" always)" = yes ]; then continue; fi
-    _c_os=$(conf_get "$_n" os)
-    printf '%s\t%s\n' "$_n" "$(item_label "$_n" " (${_c_os:-any})")" >>"$_rows"
+    printf '%s\t%s\n' "$_n" "$(item_label "$_n" "")" >>"$_rows"
   done
-  menu_tree "$_rows" "$_groups" >"$_lines"
+  menu_tree "$_rows" "$_cf/groups" >"$_lines"
   set --
   while IFS= read -r _l; do set -- "$@" "$_l"; done <"$_lines"
   if [ $# -eq 0 ]; then
     log "The catalog has no items to choose from."
     return 0
   fi
-  _picked=$(ui_pick --header "Pick what the unattended install sets up." \
-    --selected "$(read_selection | tr '\n' ' ')" --deps "$_deps" --groups "$_groups" "$@") || { menu_stop $?; return; }
-  # shellcheck disable=SC2086  # one name per word
-  write_selection $_picked
+  _picked=$(ui_pick_os --header "Pick what the unattended install sets up." --dir "$_cf" "$@") || { menu_stop $?; return; }
+  for _os in macos ubuntu; do
+    # shellcheck disable=SC2046  # one name per word
+    write_selection "$_os" $(printf '%s\n' "$_picked" | awk -v os="$_os" '$1 == os { print $2 }')
+  done
+  info "Review them with: git diff -- selection-macos.txt selection-ubuntu.txt"
+  info "Then commit, push and open a pull request."
 }
 
-# write_selection NAME...: replace selection.txt with NAME...
+# write_selection OS NAME...: replace OS's selection file with NAME...
 write_selection() {
+  _ws_os=$1
+  shift
+  _ws_f=$(selection_file "$_ws_os")
   {
-    echo "# What the unattended install sets up: ./install.sh with no arguments."
+    echo "# What the unattended install sets up on $_ws_os: ./install.sh with no arguments."
     echo "# One item name per line. Edit by hand, or run: ./install.sh configure"
     for _w in "$@"; do echo "$_w"; done
-  } >"$DOTFILES_SELECTION.tmp"
-  mv "$DOTFILES_SELECTION.tmp" "$DOTFILES_SELECTION"
-  ui_msg ok "Saved $# item(s) to ${DOTFILES_SELECTION#"$DOTFILES_ROOT"/}"
-  info "Review it with: git diff -- selection.txt"
-  info "Then commit, push and open a pull request."
+  } >"$_ws_f.tmp"
+  mv "$_ws_f.tmp" "$_ws_f"
+  ui_msg ok "Saved $# item(s) to ${_ws_f#"$DOTFILES_ROOT"/}"
 }

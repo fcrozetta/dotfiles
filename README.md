@@ -29,8 +29,8 @@ cd ~/dotfiles
 
 ## Codespaces, DevPod and dev containers
 
-They all clone the repo and run `install.sh`, which installs the default selection
-(`selection.txt`) without prompting.
+They all clone the repo and run `install.sh`, which installs the system's default selection
+(`selection-ubuntu.txt` in a container) without prompting.
 
 - **GitHub Codespaces:** Settings → Codespaces → Dotfiles, then pick this repo or your fork.
 - **DevPod:** `devpod up <workspace> --dotfiles https://github.com/fcrozetta/dotfiles`, or set it once
@@ -96,11 +96,18 @@ dnsmasq, add direnv's shell hook) is up to you.
 The menu groups items by category, as a tree: tick a category to tick everything in it, then untick
 what you don't want.
 
+`configure` sets the defaults for both systems on one screen. Each row has a mark for macOS and one
+for Linux: `m` ticks the row for macOS, `l` for Linux, and a blank mark means that system cannot have
+the item. The marks are Nerd Font glyphs in kitty (it has the font built in), emoji where the
+terminal speaks UTF-8, and the letters `M` and `L` elsewhere. `DOTFILES_ICONS=nerd`, `emoji` or
+`letters` picks one, for example `nerd` in another terminal set to a Nerd Font.
+
 ## Make it yours
 
 Fork the repo, then:
 
-1. Run `./install.sh configure` in your clone. It saves your choice to `selection.txt`.
+1. Run `./install.sh configure` in your clone. It saves your choices to `selection-macos.txt` and
+   `selection-ubuntu.txt` (Linux: dev containers and Codespaces).
 2. Commit and push. Your machines and codespaces now install your selection.
 
 To add a tool, create `items/<name>/item.conf`. For a tool that is one package:

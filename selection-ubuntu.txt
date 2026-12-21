@@ -1,0 +1,2 @@
+# What the unattended install sets up on ubuntu: ./install.sh with no arguments.
+# One item name per line. Edit by hand, or run: ./install.sh configure

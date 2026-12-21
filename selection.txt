@@ -1,2 +1,0 @@
-# What the unattended install sets up: ./install.sh with no arguments.
-# One item name per line. Edit by hand, or run: ./install.sh configure

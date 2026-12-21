@@ -275,6 +275,94 @@ ui_secret() {
   ) || { ui_msg warn "cancelled"; return 3; }
 }
 
+# ui_icons: how the menus draw the macOS and Linux marks. DOTFILES_ICONS (nerd, emoji, letters)
+# decides when set. Otherwise: nerd in kitty 0.36 or newer, which has a builtin Nerd Font (a font
+# installed on this machine does not help a terminal that is not set to use it, or that runs
+# elsewhere, as in a Codespace); emoji where the locale is UTF-8; letters everywhere else.
+ui_icons() {
+  case ${DOTFILES_ICONS:-} in
+    nerd | emoji | letters) echo "$DOTFILES_ICONS"; return ;;
+  esac
+  if [ -n "${KITTY_INSTALLATION_DIR:-}" ] && [ -n "$(find "$KITTY_INSTALLATION_DIR/fonts" -name '*Nerd*' 2>/dev/null | head -1)" ]; then
+    echo nerd
+    return
+  fi
+  case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+    *[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) echo emoji ;;
+    *) echo letters ;;
+  esac
+}
+
+# ui_pick_os [--header TEXT] --dir DIR ITEM...
+#   One screen, a mark per system on every row: m ticks the highlighted row for macOS, l for Linux
+#   (Ubuntu). ITEMs are "label|value" as for ui_pick. DIR holds, for OS macos and ubuntu: offer-OS
+#   (the values that OS can have; a row's mark is blank where it cannot), deps-OS (as --deps, for
+#   that OS) and sel-OS (ticked when the menu opens); and groups (as --groups). The ticking rules
+#   are ui_pick's, applied to each OS on its own. Prints "OS VALUE" lines; group values never.
+ui_pick_os() {
+  _uo_header="" _uo_dir=""
+  while [ $# -gt 1 ]; do
+    case $1 in
+      --header) _uo_header=$2; shift 2 ;;
+      --dir) _uo_dir=$2; shift 2 ;;
+      *) break ;;
+    esac
+  done
+  if ! ui_interactive; then
+    ui_no_answer "$_uo_header" ""
+    return
+  fi
+  if [ -n "${DOTFILES_UI_ANSWERS:-}" ]; then
+    # The stand-in answer names items per system, for example "macos: a b ubuntu: a c". Values a
+    # system cannot have, and group rows, are dropped.
+    _uo_rc=0
+    _uo_out=$({
+      ui_lines "$@"
+      for _uo_os in macos ubuntu; do echo "SELECTED $_uo_os: $(tr '\n' ' ' <"$_uo_dir/sel-$_uo_os")"; done
+    } | ui_standin pick "$_uo_header") || _uo_rc=$?
+    _uo_os=""
+    for _uo_v in $_uo_out; do
+      case $_uo_v in
+        macos: | ubuntu:) _uo_os=${_uo_v%:} ;;
+        @*) ;;
+        *) if [ -n "$_uo_os" ] && grep -qx -- "$_uo_v" "$_uo_dir/offer-$_uo_os"; then echo "$_uo_os $_uo_v"; fi ;;
+      esac
+    done
+    return "$_uo_rc"
+  fi
+  UI_PICK_DIR=$(mktemp -d)
+  export UI_PICK_DIR
+  for _uo_f in offer-macos offer-ubuntu deps-macos deps-ubuntu sel-macos sel-ubuntu groups; do
+    if [ -f "$_uo_dir/$_uo_f" ]; then cp "$_uo_dir/$_uo_f" "$UI_PICK_DIR/$_uo_f"; else : >"$UI_PICK_DIR/$_uo_f"; fi
+  done
+  ui_lines "$@" >"$UI_PICK_DIR/list"
+  : >"$UI_PICK_DIR/skip"
+  ui_icons >"$UI_PICK_DIR/icons"
+  sh "$DOTFILES_ROOT/lib/ui-helper.sh" osinit
+  sh "$DOTFILES_ROOT/lib/ui-helper.sh" render >"$UI_PICK_DIR/rows"
+  _uo_legend=$(sh "$DOTFILES_ROOT/lib/ui-helper.sh" legend)
+  # The helper runs inside fzf's own sh, so the paths stay in variables, never in these strings.
+  # --track with --id-nth keeps the cursor on the same item when a key redraws the list.
+  # shellcheck disable=SC2016
+  _uo_helper='sh "$DOTFILES_ROOT/lib/ui-helper.sh"'
+  _uo_rc=0
+  ui_fzf --ansi --no-input --no-sort --track --id-nth 1 --delimiter "$ui_tab" --with-nth 2 \
+    --header "${_uo_header:+$_uo_header  }$_uo_legend" \
+    --footer 'm macOS • l Linux • ↓↑ navigate • enter save • esc cancel' \
+    --preview "$_uo_helper ospreview {1}" --preview-window 'down,3,noborder' \
+    --bind "m:execute-silent($_uo_helper toggle macos {1})+reload-sync($_uo_helper render)" \
+    --bind "l:execute-silent($_uo_helper toggle ubuntu {1})+reload-sync($_uo_helper render)" \
+    --bind 'enter:accept' \
+    <"$UI_PICK_DIR/rows" >/dev/null || _uo_rc=$?
+  _uo_out=""
+  if [ "$_uo_rc" = 0 ]; then
+    _uo_out=$(for _uo_os in macos ubuntu; do awk -v os="$_uo_os" 'NF { print os " " $1 }' "$UI_PICK_DIR/sel-$_uo_os"; done)
+  fi
+  rm -rf "$UI_PICK_DIR"
+  ui_fzf_result "$_uo_rc" || return
+  if [ -n "$_uo_out" ]; then printf '%s\n' "$_uo_out"; fi
+}
+
 # ui_pick [--header TEXT] [--default "V..."] [--selected "V..."] [--deps FILE] [--groups FILE]
 #         [--skip "V..."] [--notes FILE] ITEM...
 #   Prints the ticked values, one per line, or nothing.

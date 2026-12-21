@@ -32,10 +32,10 @@ This repo is public. Anyone can read it, fork it and run it, and it is used in c
 | `lib/common.sh` | Logging, OS and arch detection, root/sudo, `apt_install`, `brew_install`, downloads. Item scripts source it. |
 | `lib/catalog.sh` | Reads `item.conf`, resolves dependencies, runs installs, `list`. |
 | `lib/ui.sh` | The widgets: messages, `ui_box`, `ui_table`, `ui_choose`, `ui_pick`, `ui_confirm`, `ui_input`, `ui_secret`. |
-| `lib/ui-helper.sh` | Runs inside fzf while `ui_pick` is open: live dependency ticking, preview. |
+| `lib/ui-helper.sh` | Runs inside fzf while `ui_pick` or `ui_pick_os` is open: live dependency ticking, preview. |
 | `lib/menu.sh` | The menus, built from the widgets: `menu`, `pick`, `configure`. |
 | `items/<name>/` | One folder per installable item. |
-| `selection.txt` | What the unattended install sets up. One name per line. |
+| `selection-macos.txt`, `selection-ubuntu.txt` | What the unattended install sets up on each system. One name per line. |
 | `tests/` | `run.sh` (the suite, inside a container), `docker.sh` (runs it everywhere), test items. |
 
 ## Item format
@@ -117,7 +117,7 @@ dependencies first, so the more specific item runs last and wins. Revisit if col
 ## Widgets (`lib/ui.sh`)
 
 - Messages: `ui_msg none|ok|info|warn|error TEXT`, `ui_title`, `ui_box LINE...`, `ui_table` (TSV on stdin).
-- Widgets: `ui_choose`, `ui_pick`, `ui_confirm`, `ui_input`, `ui_secret`. Each prints its answer on stdout
+- Widgets: `ui_choose`, `ui_pick`, `ui_pick_os`, `ui_confirm`, `ui_input`, `ui_secret`. Each prints its answer on stdout
   and draws on the terminal. Esc returns 3.
 - The look is gum's: purple headers (256-colour 99), pink cursor and ticks (212). It is set once, in `ui_fzf`.
 - fzf flags are version-sensitive. `UI_FZF_VERSION` is pinned; when you bump it, update the three
@@ -125,6 +125,13 @@ dependencies first, so the more specific item runs last and wins. Revisit if col
 - `ui_pick` finds lines by position for live ticking, so its search box stays off. Its `--groups`
   option draws category rows: ticking one ticks its members (the rules are at the top of
   `lib/ui-helper.sh`); group values never come out of the widget.
+- `ui_pick_os` (configure) ticks per system on one screen. fzf holds one tick per row, so the
+  ticks live in files in `UI_PICK_DIR`; `m` and `l` run the helper's `toggle`, then `reload-sync` redraws
+  the rows, and `--track --id-nth 1` keeps the cursor on its item. The rules are `ui_pick`'s, run
+  per system (`use_os` in `lib/ui-helper.sh`). Its stand-in answer is `macos: a b ubuntu: c`.
+- `ui_icons` picks the marks: `DOTFILES_ICONS`, else Nerd Font glyphs when kitty's builtin Nerd
+  Font is there (kitty 0.36+), else emoji in a UTF-8 locale, else letters. Installing a font would not
+  help: the terminal that draws the menu must use it, and it may run on another machine.
 - Gum 2.0.2 was dropped: its checkbox menu reports nothing until Enter, so it cannot tick dependencies live.
 
 ## chezmoi: a standing rule

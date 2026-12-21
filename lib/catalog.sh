@@ -56,10 +56,17 @@ catalog_names() {
   done | LC_ALL=C sort
 }
 
-# read_selection: print the item names in selection.txt (comments and blank lines ignored).
+# selection_file OS: the file that holds OS's default selection, for example selection-macos.txt.
+selection_file() {
+  echo "$DOTFILES_SELECTION_DIR/selection-$1.txt"
+}
+
+# read_selection [OS]: print the item names in OS's selection file, this system's by default
+# (comments and blank lines ignored).
 read_selection() {
-  if [ -f "$DOTFILES_SELECTION" ]; then
-    awk '{ sub(/#.*/, ""); for (i = 1; i <= NF; i++) print $i }' "$DOTFILES_SELECTION"
+  _rs=$(selection_file "${1:-$DOTFILES_OS}")
+  if [ -f "$_rs" ]; then
+    awk '{ sub(/#.*/, ""); for (i = 1; i <= NF; i++) print $i }' "$_rs"
   fi
 }
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # dotfiles installer: https://github.com/fcrozetta/dotfiles
 #
-#   ./install.sh                  install the default selection (selection.txt), no questions asked
+#   ./install.sh                  install this system's default selection, no questions asked
 #   ./install.sh menu             interactive menu
 #   ./install.sh --help           everything else
 #
@@ -61,7 +61,8 @@ usage() {
 Usage: install.sh [--dry-run] [COMMAND] [ITEM...]
 
 Commands:
-  install           Install the default selection (selection.txt). The default command.
+  install           Install this system's default selection (selection-macos.txt or
+                    selection-ubuntu.txt). The default command.
                     Unattended: no questions, items already installed are left alone.
   install ITEM...   Install these items and what they require. Installed ones are updated.
   menu              Interactive menu: install items now, or configure the default selection.
@@ -115,7 +116,8 @@ main() {
       ;;
   esac
   DOTFILES_ITEMS=${DOTFILES_ITEMS:-$DOTFILES_ROOT/items}
-  DOTFILES_SELECTION=${DOTFILES_SELECTION:-$DOTFILES_ROOT/selection.txt}
+  # The default selections: selection-macos.txt and selection-ubuntu.txt.
+  DOTFILES_SELECTION_DIR=${DOTFILES_SELECTION_DIR:-$DOTFILES_ROOT}
   DOTFILES_DRY_RUN=${DOTFILES_DRY_RUN:-0}
   DOTFILES_RUN_DIR=$(mktemp -d)
   # Tools that items put in ~/.local/bin, and Homebrew's, are on PATH for the whole run, so checks
@@ -145,7 +147,7 @@ main() {
         # shellcheck disable=SC2086  # one name per word
         install_run update $_args
       else
-        info "installing the default selection (selection.txt)"
+        info "installing the default selection (selection-$DOTFILES_OS.txt)"
         # shellcheck disable=SC2046  # one name per word
         install_run auto $(read_selection)
       fi

@@ -146,15 +146,19 @@ want="t-always update=0,t-base update=0,t-mid update=0,t-top update=0,"
 if [ "$(order)" = "$want" ]; then ok "order: always item, then t-base, t-mid, t-top"; else bad "order was: $(order)"; fi
 
 echo "## Unattended default selection, run twice"
-printf '# test selection\nt-top\nt-apt  # trailing comment\n\n' >"$work/sel.txt"
+mkdir -p "$work/sel"
+printf '# test selection\nt-top\nt-apt  # trailing comment\n\n' >"$work/sel/selection-ubuntu.txt"
+printf 't-solo\n' >"$work/sel/selection-macos.txt"
 rc=0
-(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" sh install.sh) >"$out" 2>&1 || rc=$?
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION_DIR="$work/sel" sh install.sh) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "first run"
 has "installed: t-apt" "installs the missing item"
+has "default selection (selection-ubuntu.txt)" "reads this system's selection file"
+if grep -q "t-solo" "$out"; then bad "installed from the macOS selection"; else ok "the macOS selection is left out"; fi
 if command -v tree >/dev/null; then ok "apt package installed as root"; else bad "tree missing"; fi
 before=$(order)
 rc=0
-(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" sh install.sh) >"$out" 2>&1 || rc=$?
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION_DIR="$work/sel" sh install.sh) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "second run"
 has "already installed: t-always t-base t-mid t-top t-apt" "second run finds everything installed"
 if [ "$(order)" = "$before" ]; then ok "second run ran no install scripts"; else bad "scripts ran again: $(order)"; fi
@@ -226,27 +230,34 @@ rc=0
 (cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_UI_ANSWERS="$work/answers" sh install.sh pick) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "Esc in the menu leaves quietly"
 
-echo "## Menu: configure the default selection (answers from a file)"
-printf '# old\nt-top\n' >"$work/sel.txt"
-printf 't-base t-gui\n' >"$work/answers"
+echo "## Menu: configure the default selections (answers from a file)"
+mkdir -p "$work/cfg"
+printf '# old\nt-top\n' >"$work/cfg/selection-ubuntu.txt"
+printf 'macos: t-mac t-base ubuntu: t-base t-gui t-mac\n' >"$work/answers"
 : >"$work/ui.log"
 mkdir -p "$repo/.git"
 rc=0
-(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION="$work/sel.txt" DOTFILES_UI_ANSWERS="$work/answers" \
+(cd "$repo" && DOTFILES_ITEMS="$repo/tests/items" DOTFILES_SELECTION_DIR="$work/cfg" DOTFILES_UI_ANSWERS="$work/answers" \
   DOTFILES_UI_LOG="$work/ui.log" sh install.sh configure) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "configure"
-if grep -q '^SELECTED: t-top' "$work/ui.log"; then ok "the current selection is pre-ticked"; else bad "no pre-tick"; fi
-if [ "$(grep -v '^#' "$work/sel.txt" | tr '\n' ' ')" = "t-base t-gui " ]; then ok "selection.txt rewritten"; else bad "selection.txt: $(cat "$work/sel.txt")"; fi
+if grep -q '^SELECTED ubuntu: t-top' "$work/ui.log"; then ok "the current selection is pre-ticked"; else bad "no pre-tick: $(grep SELECTED "$work/ui.log")"; fi
+if [ "$(grep -v '^#' "$work/cfg/selection-macos.txt" | tr '\n' ' ')" = "t-mac t-base " ]; then ok "selection-macos.txt written"; else bad "macos: $(cat "$work/cfg/selection-macos.txt")"; fi
+if [ "$(grep -v '^#' "$work/cfg/selection-ubuntu.txt" | tr '\n' ' ')" = "t-base t-gui " ]; then
+  ok "selection-ubuntu.txt rewritten, without the macOS-only item"
+else
+  bad "ubuntu: $(cat "$work/cfg/selection-ubuntu.txt")"
+fi
 cp -R "$repo" "$work/no-git"
 rm -rf "$work/no-git/.git"
 rc=0
 (cd "$work/no-git" && DOTFILES_UI_ANSWERS="$work/answers" sh install.sh configure) >"$out" 2>&1 || rc=$?
 status 1 "$rc" "configure refuses a copy that is not a git clone"
 has "not a git clone" "says why"
-printf '@editor neovim\n' >"$work/answers"
+printf 'macos: @editor neovim ubuntu: neovim\n' >"$work/answers"
 : >"$work/ui.log"
+mkdir -p "$work/cfg2"
 rc=0
-(cd "$repo" && DOTFILES_SELECTION="$work/sel2.txt" DOTFILES_UI_ANSWERS="$work/answers" \
+(cd "$repo" && DOTFILES_SELECTION_DIR="$work/cfg2" DOTFILES_UI_ANSWERS="$work/answers" \
   DOTFILES_UI_LOG="$work/ui.log" sh install.sh configure) >"$out" 2>&1 || rc=$?
 status 0 "$rc" "configure with the real catalog"
 if grep -q "^@editor$tab▾ editor\$" "$work/ui.log"; then ok "each category has its own row"; else bad "no category row: $(head -4 "$work/ui.log")"; fi
@@ -255,7 +266,7 @@ if grep -q "^lazyvim$tab  ├ lazyvim " "$work/ui.log" && grep -q "^neovim-confi
 else
   bad "no tree: $(head -6 "$work/ui.log")"
 fi
-if [ "$(grep -v '^#' "$work/sel2.txt" | tr '\n' ' ')" = "neovim " ]; then ok "a category row is never saved as an item"; else bad "sel2: $(cat "$work/sel2.txt")"; fi
+if [ "$(grep -v '^#' "$work/cfg2/selection-macos.txt" | tr '\n' ' ')" = "neovim " ]; then ok "a category row is never saved as an item"; else bad "cfg2: $(cat "$work/cfg2/selection-macos.txt")"; fi
 
 echo "## Real fzf in a pseudo-terminal"
 # pty SCRIPT KEY...: run SCRIPT (with the libraries loaded, interactive) in a pseudo-terminal and
@@ -320,6 +331,68 @@ got=$(pty "$gpick" x '\016' '\016' x x '\r')
 if [ "$got" = "rc=0 t-b t-y " ]; then ok "unticking a category keeps an item that something else needs"; else bad "category keep: $got"; fi
 got=$(pty "ui_pick --deps $work/gdeps --groups $work/groups --skip t-b $gitems" '\016' '\016' x '\r')
 if [ "$got" = "rc=0 t-a t-x " ]; then ok "a category does not tick installed (--skip) items"; else bad "category skip: $got"; fi
+# One screen, a mark per system (configure): m ticks for macOS, l for Linux.
+mkdir -p "$work/os"
+printf 't-top\nt-mid\nt-base\nt-mac\n' >"$work/os/offer-macos"
+printf 't-top\nt-mid\nt-base\n' >"$work/os/offer-ubuntu"
+printf 't-top t-mid\nt-mid t-base\nt-base\nt-mac\n' >"$work/os/deps-macos"
+cp "$work/os/deps-macos" "$work/os/deps-ubuntu"
+: >"$work/os/sel-macos"
+: >"$work/os/sel-ubuntu"
+ospick="ui_pick_os --dir $work/os t-top t-mid t-base t-mac"
+got=$(pty "$ospick" m l '\r')
+if [ "$got" = "macos t-base macos t-mid macos t-top rc=0 ubuntu t-base ubuntu t-mid ubuntu t-top " ]; then
+  ok "m and l tick an item and what it needs, for each system"
+else
+  bad "m l: $got"
+fi
+got=$(pty "$ospick" '\016' '\016' '\016' l m '\r')
+if [ "$got" = "macos t-mac rc=0 " ]; then ok "a system that cannot have the item ignores its key"; else bad "not offered: $got"; fi
+got=$(pty "$ospick" m '\016' m '\r')
+if [ "$got" = "macos t-base macos t-mid macos t-top rc=0 " ]; then ok "unticking an item another needs is undone, per system"; else bad "os untick needed: $got"; fi
+got=$(pty "$ospick" m m '\r')
+if [ "$got" = "rc=0 " ]; then ok "unticking unticks what it needed, per system"; else bad "os untick: $got"; fi
+got=$(pty "$ospick" m '\033')
+if [ "$got" = "rc=3 " ]; then ok "Esc on the one-screen menu returns 3 and nothing"; else bad "os esc: $got"; fi
+mkdir -p "$work/osg"
+cp "$work/os/"* "$work/osg/"
+printf '@g t-top t-mac\n' >"$work/osg/groups"
+osgpick="ui_pick_os --dir $work/osg 'g|@g' t-top t-mac t-mid t-base"
+got=$(pty "$osgpick" l m '\r')
+want="macos t-base macos t-mac macos t-mid macos t-top rc=0 ubuntu t-base ubuntu t-mid ubuntu t-top "
+if [ "$got" = "$want" ]; then ok "a category row ticks the items each system can have"; else bad "os category: $got"; fi
+got=$(pty "$osgpick" m m '\r')
+if [ "$got" = "rc=0 " ]; then ok "a category row unticks them again"; else bad "os category untick: $got"; fi
+mkdir -p "$work/osp"
+cp "$work/os/"* "$work/osp/"
+printf 't-top\nt-mid\nt-base\n' >"$work/osp/sel-macos"
+got=$(pty "ui_pick_os --dir $work/osp t-top t-mid t-base t-mac" m '\r')
+if [ "$got" = "rc=0 " ]; then ok "a saved selection opens ticked, its dependencies as auto"; else bad "os preselect: $got"; fi
+
+echo "## One-screen marks and icons"
+mkdir -p "$work/render"
+cp "$work/osg/"* "$work/render/"
+printf 't-top\n' >"$work/render/sel-macos"
+printf '@g\tg\nt-top\tt-top\nt-mac\tt-mac\n' >"$work/render/list"
+echo letters >"$work/render/icons"
+esc=$(printf '\033')
+UI_PICK_DIR="$work/render" sh "$repo/lib/ui-helper.sh" render | sed "s/$esc\[[0-9;]*m//g" >"$work/render/out"
+if [ "$(cat "$work/render/out")" = "$(printf '@g\t. .  g\nt-top\tM .  t-top\nt-mac\t.    t-mac')" ]; then
+  ok "rows show a mark per system: ticked, not ticked, or blank where it cannot be had"
+else
+  bad "render: $(cat -A "$work/render/out" 2>/dev/null || cat "$work/render/out")"
+fi
+mkdir -p "$work/kitty/fonts"
+: >"$work/kitty/fonts/SymbolsNerdFontMono-Regular.ttf"
+icons() {
+  env "$@" sh -c '. "$DOTFILES_ROOT/lib/common.sh"; ui_icons' 2>&1
+}
+export DOTFILES_ROOT="$repo"
+if [ "$(icons DOTFILES_ICONS=letters KITTY_INSTALLATION_DIR="$work/kitty")" = letters ]; then ok "DOTFILES_ICONS decides"; else bad "override"; fi
+if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR="$work/kitty" LC_ALL= LC_CTYPE= LANG=C)" = nerd ]; then ok "kitty with its builtin Nerd Font: glyphs"; else bad "kitty: $(icons KITTY_INSTALLATION_DIR="$work/kitty")"; fi
+if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR= LC_ALL= LC_CTYPE= LANG=C.UTF-8)" = emoji ]; then ok "a UTF-8 locale: emoji"; else bad "emoji"; fi
+if [ "$(icons DOTFILES_ICONS= KITTY_INSTALLATION_DIR= LC_ALL= LC_CTYPE= LANG=C)" = letters ]; then ok "otherwise: letters"; else bad "letters"; fi
+
 got=$(pty 'ui_input "Your name"' 'hello' '\r')
 if [ "$got" = "hello rc=0 " ]; then ok "ui_input returns what was typed"; else bad "input: $got"; fi
 got=$(pty 'ui_input --default fer "Your name"' '\r')

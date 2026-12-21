@@ -31,7 +31,7 @@ done
 
 step "git ignores none of the installer's files"
 if [ -e .git ]; then
-  ignored=$(git ls-files --others --ignored --exclude-standard -- install.sh lib items tests selection.txt .github)
+  ignored=$(git ls-files --others --ignored --exclude-standard -- install.sh lib items tests selection-macos.txt selection-ubuntu.txt .github)
   if [ -z "$ignored" ]; then echo "clean"; else echo "$ignored"; failed="$failed gitignore"; fi
 else
   echo "not a git clone, skipped"
