@@ -40,8 +40,19 @@ jobs:
           nvim --version | head -1
           tree-sitter --version
           test -f ~/.config/nvim/init.lua
-          sh install.sh list
+          sh install.sh list > list.txt
+          cat list.txt
+          grep -E '^lazyvim +any +installed' list.txt
+          grep -E '^neovim +any +installed' list.txt
           sh install.sh --dry-run install neovim-config
+      - name: install kitty for real (a graphical app, from its cask)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          sh install.sh install kitty
+          kitty --version
+          sh install.sh list > list.txt
+          grep -E '^kitty +any +installed' list.txt
 
   macos-neovim-config:
     # Separate job: the formula pulls Node, Python and more, and its setup syncs plugins.
@@ -56,4 +67,7 @@ jobs:
           sh install.sh install neovim-config
           readlink ~/.config/nvim
           ls -d ~/.config/nvim.*
-          sh install.sh list
+          sh install.sh list > list.txt
+          cat list.txt
+          grep -E '^neovim-config +macos +installed' list.txt
+          sh install.sh install neovim-config

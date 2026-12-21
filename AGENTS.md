@@ -58,6 +58,11 @@ Optional scripts: `install-macos.sh`, `install-ubuntu.sh`. They run after the pa
 `DOTFILES_UPDATE` (`1` when the item is already installed and is being updated), and can source
 `"$DOTFILES_ROOT/lib/common.sh"`. To skip instead of fail, print a `warn` saying why, then exit 3.
 
+Graphical items (`needs=gui`) are tested by installing, not by looking at them: CI sets
+`DOTFILES_GUI=1`, which makes a headless Linux runner count as a desktop. The tests then check that
+`check=` passes, that the app runs `--version` with no display, and that any config is in place.
+macOS runners install the real cask.
+
 An item with a script must set `check=`: without it, nothing can tell that the item is installed, so
 every unattended run would run its script again. Checks run with `~/.local/bin` and Homebrew on PATH.
 

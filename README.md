@@ -81,6 +81,7 @@ project, use the personal settings above instead.
 | `neovim` | Neovim. On Linux, the official release in `~/.local`: apt's is too old. |
 | `lazyvim` | LazyVim's starter config, git, tree-sitter and a C compiler |
 | `neovim-config` | My Neovim config, on top of LazyVim (macOS) |
+| `kitty` | The kitty terminal (needs a desktop). On Linux, the official release in `~/.local`, with an app menu entry. |
 
 ## Make it yours
 

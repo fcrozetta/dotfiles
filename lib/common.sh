@@ -68,7 +68,9 @@ detect_arch() {
 }
 
 # has_gui: true when graphical apps can run. Always on macOS; on Linux when a display is set.
+# DOTFILES_GUI=1 says yes anyway, so CI can install graphical items on a headless runner.
 has_gui() {
+  if [ "${DOTFILES_GUI:-0}" = 1 ]; then return 0; fi
   if [ "${DOTFILES_OS:-}" = macos ]; then return 0; fi
   [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]
 }

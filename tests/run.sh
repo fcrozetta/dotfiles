@@ -422,6 +422,32 @@ PATH="$HOME/.local/bin:$PATH" XDG_DATA_HOME="$work/ts-data" XDG_CACHE_HOME="$wor
 if [ -f "$work/ts-data/nvim/site/parser/lua.so" ]; then ok "a Treesitter parser compiles"; else bad "no lua parser (exit $rc)"; fi
 echo "note: LazyVim start and parser took $(($(date +%s) - start)) s"
 
+echo "## Real item: kitty, a graphical app on a headless machine"
+real install kitty
+status 0 "$rc" "install kitty with no display"
+has "kitty: skipped, needs a graphical desktop" "kitty is skipped without a display"
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh install kitty) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "DOTFILES_GUI=1 installs it anyway (how CI tests graphical items)"
+for cmd in kitty kitten; do
+  got=$("$HOME/.local/bin/$cmd" --version 2>&1 || true)
+  case $got in *0.51.1*) ok "$cmd 0.51.1 runs with no display" ;; *) bad "$cmd --version: $got" ;; esac
+done
+apps="$HOME/.local/share/applications"
+if grep -qx "Exec=$HOME/.local/bin/kitty" "$apps/kitty.desktop" 2>/dev/null; then
+  ok "the app menu entry runs ~/.local/bin/kitty"
+else
+  bad "kitty.desktop: $(grep '^Exec' "$apps/kitty.desktop" 2>&1)"
+fi
+if [ -f "$HOME/.local/share/icons/hicolor/256x256/apps/kitty.png" ]; then ok "its icon is installed"; else bad "no kitty icon"; fi
+echo "# my own entry" >>"$apps/kitty.desktop"
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh install kitty) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "update kitty"
+if grep -q "^# my own entry" "$apps/kitty.desktop"; then ok "an existing kitty.desktop is kept"; else bad "kitty.desktop was replaced"; fi
+real list
+has_re "^kitty +any +installed" "list shows kitty installed"
+
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
 cp -R "$src/." "$work/archive/dotfiles-main/"
