@@ -97,6 +97,11 @@ Tool items (one package each):
   there; `sh tests/catalog.sh` fails otherwise, and CI runs it on both systems.
 - **Casks that run a `.pkg`** ask for the admin password: set `needs=root`. The catalog check reads
   the cask's artifacts and fails when it is missing.
+- **Taps need trust (Homebrew 7):** Homebrew will not load a package from a third-party tap
+  until someone runs `brew trust`. A formula named in full (`user/tap/name`) is let through by
+  `brew install`, so tap formulae work on a fresh Mac. A tap cask is not: `brew_install` skips it
+  with a warning that gives the `brew trust --cask` command. The installer never trusts anything
+  itself, and `tests/catalog.sh` reads tap packages from the tap's files instead of asking Homebrew.
 - **When Homebrew renames or moves a package** (the Azure CLI went from formula to cask), the old
   one may still be on the Mac and hold the same paths. Install through a script that leaves the
   old one alone with a warning, as `items/azure-cli` does.

@@ -181,9 +181,9 @@ install_item() {
       _it_f=$(conf_get "$_it" brew)
       _it_c=$(conf_get "$_it" cask)
       # shellcheck disable=SC2086  # split package lists into arguments
-      if [ -n "$_it_f" ]; then brew_install $_it_f || return 1; fi
+      if [ -n "$_it_f" ]; then brew_install $_it_f || return $?; fi
       # shellcheck disable=SC2086
-      if [ -n "$_it_c" ]; then brew_install --cask $_it_c || return 1; fi
+      if [ -n "$_it_c" ]; then brew_install --cask $_it_c || return $?; fi
       ;;
     ubuntu)
       _it_a=$(conf_get "$_it" apt)

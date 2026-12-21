@@ -184,9 +184,22 @@ brew_install() {
     if brew list "$_bi_kind" --versions "${_bi##*/}" >/dev/null 2>&1; then
       if [ "${DOTFILES_UPDATE:-0}" = 1 ]; then run brew upgrade "$_bi_kind" "$_bi" || return 1; fi
     else
+      if [ "$_bi_kind" = --cask ] && ! brew_trusts_cask "$_bi"; then
+        warn "Homebrew does not trust the tap ${_bi%/*} yet, so the cask $_bi was not installed. To trust this one cask: brew trust --cask $_bi, then run this again."
+        return 3
+      fi
       run brew install "$_bi_kind" "$_bi" || return 1
     fi
   done
+}
+
+# brew_trusts_cask NAME: Homebrew 7 will load the cask NAME. It refuses casks from a tap nobody
+# trusted (formulae named in full are let through on install). Casks without a tap are official.
+brew_trusts_cask() {
+  case $1 in */*/*) ;; *) return 0 ;; esac
+  _btc=$(brew trust --json=v1 2>/dev/null) || return 0 # an older Homebrew has no trust list
+  case $_btc in *"\"$1\""* | *"\"${1%/*}\""*) return 0 ;; esac
+  return 1
 }
 
 # sha256_of FILE: print the SHA-256 of FILE.

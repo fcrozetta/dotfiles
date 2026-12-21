@@ -26,12 +26,19 @@ jobs:
       - name: catalog (every apt name exists)
         run: sh tests/catalog.sh
 
+  macos-catalog:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: what this runner's Homebrew trusts already
+        run: brew trust --json=v1 || true
+      - name: catalog (every brew and cask name exists; pkg casks say needs=root)
+        run: sh tests/catalog.sh
+
   macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: catalog (every brew and cask name exists; pkg casks say needs=root)
-        run: sh tests/catalog.sh
       - name: list and dry run (the runner already has Homebrew)
         run: |
           sh install.sh list

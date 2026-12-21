@@ -6,6 +6,8 @@
 #   - needs and requires name things that exist, and an item with a script has a check;
 #   - on a Mac with Homebrew, every brew and cask name exists, and casks that run a .pkg installer
 #     (it asks for the admin password) say needs=root; with apt-get, every apt name exists.
+#     Homebrew 7 will not read a package from a tap nobody trusted, so tap names (user/tap/name)
+#     are looked up in the tap's files instead. This never changes Homebrew's trust list.
 # Run it from anywhere: sh tests/catalog.sh
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -14,6 +16,13 @@ DOTFILES_ITEMS="$root/items"
 export DOTFILES_ROOT DOTFILES_ITEMS
 . "$root/lib/common.sh"
 . "$root/lib/catalog.sh"
+
+# tap_file USER/TAP/NAME Formula|Casks: print the path of NAME.rb in the tapped repo, if it is there.
+tap_file() {
+  _tf_repo=$(brew --repository "${1%/*}" 2>/dev/null) || return 1
+  [ -d "$_tf_repo" ] || return 1
+  find "$_tf_repo" -name "${1##*/}.rb" -not -path '*/.git/*' | grep -F "/$2/" | head -1
+}
 
 fail=0
 bad() {
@@ -68,16 +77,31 @@ if [ "$(uname -s)" = Darwin ] && brew_env 2>/dev/null; then
   done
   for n in $(catalog_names); do
     for f in $(conf_get "$n" brew); do
-      if ! err=$(brew info --json=v2 --formula "$f" 2>&1 >/dev/null); then
-        bad "$n: no Homebrew formula '$f': $(echo "$err" | grep -v '^$' | tail -1)"
-      fi
+      case $f in
+        */*/*)
+          if [ -z "$(tap_file "$f" Formula)" ]; then bad "$n: the tap ${f%/*} has no formula '${f##*/}'"; fi ;;
+        *)
+          if ! err=$(brew info --json=v2 --formula "$f" 2>&1 >/dev/null); then
+            bad "$n: no Homebrew formula '$f': $(echo "$err" | grep -v '^$' | tail -1)"
+          fi ;;
+      esac
     done
     for c in $(conf_get "$n" cask); do
-      err="$DOTFILES_CATALOG_TMP/err"
-      if ! json=$(brew info --json=v2 --cask "$c" 2>"$err"); then
-        bad "$n: no Homebrew cask '$c': $(grep -v '^$' "$err" | tail -1)"
-        continue
-      fi
+      case $c in
+        */*/*)
+          if ! rb=$(tap_file "$c" Casks) || [ -z "$rb" ]; then
+            bad "$n: the tap ${c%/*} has no cask '${c##*/}'"
+            continue
+          fi
+          # A pkg stanza in the cask file means a .pkg installer.
+          if grep -Eq '^[[:space:]]*pkg[[:space:]]' "$rb"; then json='"pkg"'; else json=""; fi ;;
+        *)
+          err="$DOTFILES_CATALOG_TMP/err"
+          if ! json=$(brew info --json=v2 --cask "$c" 2>"$err"); then
+            bad "$n: no Homebrew cask '$c': $(grep -v '^$' "$err" | tail -1)"
+            continue
+          fi ;;
+      esac
       case $json in
         *'"pkg"'*)
           case " $(conf_get "$n" needs) " in
