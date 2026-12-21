@@ -446,7 +446,12 @@ rc=0
 status 0 "$rc" "update kitty"
 if grep -q "^# my own entry" "$apps/kitty.desktop"; then ok "an existing kitty.desktop is kept"; else bad "kitty.desktop was replaced"; fi
 real list
-has_re "^kitty +any +installed" "list shows kitty installed"
+has_re "^kitty +any +n/a " "list shows kitty as n/a with no display"
+rc=0
+(cd "$repo" && DOTFILES_GUI=1 sh install.sh list) >"$out" 2>&1 || rc=$?
+has_re "^kitty +any +installed" "and as installed with DOTFILES_GUI=1"
+real install kitty-config
+has "kitty-config: skipped, only for macos" "kitty-config is macOS only"
 
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
