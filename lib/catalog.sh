@@ -215,8 +215,9 @@ install_run() {
         *) _blocked=$_d; break ;;
       esac
     done
-    if [ -n "$_blocked" ]; then skip "$_n" "it needs $_blocked, which is not installed"; continue; fi
+    # The item's own reason comes first: an item for another OS says so, not that it lacks a requirement.
     if ! _why=$(item_fits "$_n"); then skip "$_n" "$_why"; continue; fi
+    if [ -n "$_blocked" ]; then skip "$_n" "it needs $_blocked, which is not installed"; continue; fi
     _upd=0
     if item_installed "$_n"; then
       if [ "$_mode" = update ]; then
