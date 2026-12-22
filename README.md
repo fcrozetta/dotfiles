@@ -90,8 +90,13 @@ Then one item per command-line tool and app I use, in the categories `cli`, `ter
 `git`, `containers`, `kubernetes`, `cloud`, `cloudflare`, `tailscale`, `dev`, `data`, `media` and
 `apps`. `./install.sh list`
 shows them all. Most are macOS only, from Homebrew; the ones Ubuntu's apt has as the same program
-install on Ubuntu too, and `yq` comes from its own release there (apt's `yq` is another program). They install the program only: setting it up (start Colima, configure
-dnsmasq, add direnv's shell hook) is up to you.
+install on Ubuntu too, and `yq`, `helix`, `uv` and `lazygit` come from their own releases there
+(apt's `yq` is another program; apt has no Helix, uv or lazygit). They install the program only:
+setting it up (start Colima, configure dnsmasq, add direnv's shell hook) is up to you.
+
+Linux is for a simple devcontainer, so Kubernetes, cloud vendors, terraform and duckdb stay macOS
+only. So do `gh` and `glab`: the container host provides them (Codespaces has `gh` installed and
+signed in). `git` is a Linux-only item, ticked in `selection-ubuntu.txt`; macOS has Apple's.
 
 The menu groups items by category, as a tree: tick a category to tick everything in it, then untick
 what you don't want.

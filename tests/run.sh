@@ -624,6 +624,18 @@ else
   bad "hx --health: $("$HOME/.local/bin/hx" --health 2>&1 | head -8)"
 fi
 
+echo "## Real items: uv and lazygit (their releases) and git (apt)"
+rc=0
+(cd "$repo" && sh install.sh install uv lazygit git) >"$out" 2>&1 || rc=$?
+status 0 "$rc" "install uv, lazygit and git"
+if "$HOME/.local/bin/uv" --version 2>&1 | grep -q '^uv 0.14.0'; then ok "uv runs"; else bad "uv: $("$HOME/.local/bin/uv" --version 2>&1)"; fi
+if "$HOME/.local/bin/uvx" --version 2>&1 | grep -q '^uvx 0.14.0'; then ok "uvx runs"; else bad "uvx: $("$HOME/.local/bin/uvx" --version 2>&1)"; fi
+if "$HOME/.local/bin/lazygit" --version 2>&1 | grep -q 'version=0.68.0'; then ok "lazygit runs"; else bad "lazygit: $("$HOME/.local/bin/lazygit" --version 2>&1)"; fi
+if git --version 2>&1 | grep -q '^git version'; then ok "git runs"; else bad "git: $(git --version 2>&1)"; fi
+rc=0
+(cd "$repo" && sh install.sh list) >"$out" 2>&1 || rc=$?
+has_re "^gh +macos +n/a " "gh is macOS only: the container host provides it"
+
 echo "## Download path: sh -c \"\$(curl ...)\" with no clone"
 mkdir -p "$work/archive/dotfiles-main" "$work/empty"
 cp -R "$src/." "$work/archive/dotfiles-main/"

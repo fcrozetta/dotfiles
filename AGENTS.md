@@ -88,6 +88,9 @@ Downloads and the user's files:
 
 Tool items (one package each):
 
+- **Linux means a simple devcontainer** (Fer, 2026-12-22): no Kubernetes, cloud vendors, terraform
+  or duckdb there, and no git hosting CLIs (`gh`, `glab`, Git Credential Manager): "for git, we
+  should rely on what the host vendor give us". Ask before giving such an item a Linux install.
 - **apt only for the same program:** Ubuntu's `yq` is a different tool from Homebrew's, so
   `items/yq` downloads mikefarah's release on Ubuntu; Ubuntu's ImageMagick is version 6, so that
   item is `os=macos`. When apt only renames the command
